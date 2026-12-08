@@ -64,4 +64,4 @@ window#waybar * { background-color: transparent; background-image: none; box-sha
 #window image { margin: 0; padding: 0; }
 
 /* One shared ring: soft blue upper 5-hour window, teal lower 7-day window. */
-#image.codex { margin: 0; padding: 0; min-width: 0; min-height: 0; }
+#image.codex, #image.antigravity-gemini { margin: 0; padding: 0; min-width: 0; min-height: 0; }

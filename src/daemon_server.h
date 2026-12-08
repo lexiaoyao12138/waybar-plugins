@@ -10,6 +10,7 @@
 #include <QTimer>
 
 class AudioBackend;
+class AntigravityBackend;
 class CodexBackend;
 class NetworkBackend;
 class ShellBridge;
@@ -24,6 +25,7 @@ public:
                  NetworkBackend *network,
                  WeatherBackend *weather,
                  CodexBackend *codex,
+                 AntigravityBackend *antigravity,
                  QQuickWindow *window,
                  QObject *parent = nullptr);
 
@@ -48,6 +50,7 @@ private:
     NetworkBackend *m_network = nullptr;
     WeatherBackend *m_weather = nullptr;
     CodexBackend *m_codex = nullptr;
+    AntigravityBackend *m_antigravity = nullptr;
     QQuickWindow *m_window = nullptr;
 
     QLocalServer m_server;

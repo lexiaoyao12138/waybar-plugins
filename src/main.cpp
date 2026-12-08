@@ -1,4 +1,6 @@
 #include "audio_backend.h"
+#include "antigravity_backend.h"
+#include "quota_gauge.h"
 #include "codex_backend.h"
 #include "codex_image.h"
 #include "daemon_server.h"
@@ -30,11 +32,11 @@ namespace {
 int runWatchMode(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     if (argc < 3) {
-        std::fprintf(stderr, "Usage: omarchy-waybar watch <clock|audio|network|weather|codex>\n");
+        std::fprintf(stderr, "Usage: omarchy-waybar watch <clock|audio|network|weather|codex|antigravity-gemini|antigravity-claude>\n");
         return 2;
     }
     const QString module = QString::fromUtf8(argv[2]);
-    if (module != QStringLiteral("clock") && module != QStringLiteral("audio") && module != QStringLiteral("network") && module != QStringLiteral("weather") && module != QStringLiteral("codex")) {
+    if (module != QStringLiteral("clock") && module != QStringLiteral("audio") && module != QStringLiteral("network") && module != QStringLiteral("weather") && module != QStringLiteral("codex") && module != QStringLiteral("antigravity-gemini") && module != QStringLiteral("antigravity-claude")) {
         std::fprintf(stderr, "Unknown module: %s\n", qPrintable(module));
         return 2;
     }
@@ -170,6 +172,7 @@ int runDaemonMode(int argc, char **argv) {
     NetworkBackend network;
     WeatherBackend weather;
     CodexBackend codex;
+    AntigravityBackend antigravity;
 
     const QString dataDir = ShellBridge::resolveDataDir();
     const QString qmlRoot = dataDir + QStringLiteral("/qml");
@@ -194,7 +197,7 @@ int runDaemonMode(int argc, char **argv) {
         return 1;
     }
 
-    DaemonServer server(&bridge, &audio, &network, &weather, &codex, window);
+    DaemonServer server(&bridge, &audio, &network, &weather, &codex, &antigravity, window);
     if (!server.start()) {
         std::fprintf(stderr, "Failed to listen on %s\n", qPrintable(Ipc::socketPath()));
         return 1;
@@ -208,6 +211,15 @@ int runDaemonMode(int argc, char **argv) {
 int main(int argc, char **argv) {
     if (argc >= 2) {
         const QString mode = QString::fromUtf8(argv[1]);
+        if (mode == QStringLiteral("antigravity-image")) {
+            const QString family = argc >= 3 ? QString::fromUtf8(argv[2]) : QStringLiteral("gemini");
+            if (family != QStringLiteral("gemini") && family != QStringLiteral("claude")) {
+                std::fprintf(stderr, "Usage: omarchy-waybar antigravity-image [gemini|claude]\n");
+                return 2;
+            }
+            return QuotaGauge::runImageMode(argc, argv, QStringLiteral("antigravity-") + family,
+                QString(QChar(0xf1a0)), family == QStringLiteral("gemini") ? QStringLiteral("Antigravity · Gemini") : QStringLiteral("Antigravity · Claude / GPT"));
+        }
         if (mode == QStringLiteral("codex-image")) {
             return Codex::runImageMode(argc, argv);
         }

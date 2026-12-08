@@ -120,4 +120,4 @@ menuitem:hover { background: rgba(255,255,255,0.10); }
 #custom-weather-temperature.unavailable, #custom-weather-temperature.stale { color: #9195a1; }
 
 /* One shared ring: soft blue upper 5-hour window, teal lower 7-day window. */
-#image.codex { margin: 0; padding: 0; min-width: 0; min-height: 0; }
+#image.codex, #image.antigravity-gemini { margin: 0; padding: 0; min-width: 0; min-height: 0; }

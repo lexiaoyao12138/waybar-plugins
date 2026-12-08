@@ -10,6 +10,7 @@
     "niri/window"
   ],
   "modules-center": [
+    "image#antigravity-gemini",
     "image#codex",
     "custom/clock",
     "custom/weather",
@@ -190,5 +191,12 @@
     "interval": 2,
     "tooltip": true,
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd codex-refresh"
+  },
+  "image#antigravity-gemini": {
+    "exec": "$HOME/.local/bin/omarchy-waybar antigravity-image gemini",
+    "size": 24,
+    "interval": 2,
+    "tooltip": true,
+    "on-click": "$HOME/.local/bin/omarchy-waybar cmd antigravity-refresh"
   }
 }

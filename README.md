@@ -10,8 +10,9 @@ plugins/
 ├── audio/       # 音频：src/、qml/、audio.pri
 ├── network/     # 网络：src/、qml/、network.pri
 ├── weather/     # 天气：src/、qml/、tests/、weather.pri
-└── codex/       # Codex 套餐额度：src/、tests/、codex.pri（状态栏与悬停详情）
-src/             # 公共宿主、ShellBridge、守护进程与 IPC
+├── codex/       # Codex 套餐额度：src/、tests/、codex.pri（状态栏与悬停详情）
+└── antigravity/ # agy 套餐额度：src/、tests/、antigravity.pri
+src/             # 公共宿主、ShellBridge、守护进程、IPC 与共用额度圆环绘制
 qml/
 ├── Main.qml     # 组合各插件面板的主窗口
 └── qs/          # 共享 Commons、Ui 组件
@@ -73,6 +74,32 @@ mkdir -p build/tests/codex
 额度按窗口返回使用比例，剩余量为 `100 - usedPercent`；不能据此换算剩余消息数或 token 数。
 源码中存在 `/wham/usage` HTTP 路由，但本模块使用文档化的本地 RPC，认证由 Codex CLI 管理。
 App Server 在本机 CLI 帮助中仍标记 experimental，升级 CLI 后应检查兼容性。
+
+## Antigravity CLI 套餐额度
+
+`plugins/antigravity/` 调用本机 `agy usage --json`，读取 `command.data.groups[].buckets[]`
+中的 `remaining_fraction` 和 `reset_time`。已在本机 `agy 1.5.24` 实测。
+
+- 状态栏从左到右显示 Antigravity Gemini、Codex、时间。
+- Antigravity Gemini 圆环中央使用 Google Nerd Font 图标（`nf-fa-google`，`U+F1A0`）。
+- 圆环与 Codex 共用 `src/quota_gauge.*`：24px、1.9px 线宽、蓝紫色上半圈 5 小时、
+  青绿色下半圈 7 天，额度减少时向右侧收缩。
+- 悬停显示模型组、剩余百分比、本地时区重置时间；点击 Antigravity 圆环刷新额度。
+- 守护进程每 5 分钟只查询一次，图片模块每 2 秒读取已有快照，不重复调用 agy。
+- 缺失、禁用或无效额度显示虚线；失败保留上次结果并降低透明度。1970 年的重置占位时间不显示。
+
+前提是 CLI 已登录；可用 `OMARCHY_AGY_BIN` 指定完整路径，默认从 PATH 或
+`~/.local/bin/agy` 查找。查询在独立临时目录运行，禁用 CLI 自动更新和浏览器登录弹出，
+不读取或保存 OAuth 令牌，也不发送模型提示词。登录失效时请自行在终端运行 agy 登录。
+
+命令：`omarchy-waybar antigravity-image gemini`、`antigravity-image claude`、
+`cmd antigravity-refresh`、`watch antigravity-gemini`、`watch antigravity-claude`。
+安装依旧使用 `./install.sh`。
+
+```bash
+mkdir -p build/tests/antigravity
+(cd build/tests/antigravity && qmake6 ../../../plugins/antigravity/tests/antigravity_test.pro && make -j4 && ./antigravity-test)
+```
 
 ## 本机 Waybar 天气移植
 
