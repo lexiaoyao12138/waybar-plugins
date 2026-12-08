@@ -89,7 +89,7 @@ Socket 路径：`$XDG_RUNTIME_DIR/omarchy-waybar.sock`，采用单行 JSON 消�
   - 1:1 复用 `clock/Model.js` 的预设格式环（默认 `dddd HH:mm` / `yyyy年M月d日 'W'ww`）与 ISO 周号计算，以 `zh-CN` 格式化输出（如 `星期四 14:45`）。
   - 根据格式是否含秒自动对齐整秒（1s）或整分（60s）刷新。
   - **左键**：打开/关闭日历弹窗；**右键**：切换时间格式并持久化至 `~/.config/omarchy-waybar/config.json`；**中键**：通过 `fuzzel` 选择系统时区并调用 `pkexec timedatectl set-timezone`。
-- **弹窗面板 (`qml/panels/clock/Panel.qml`，宽 560px，顶部居中停靠)**：
+- **弹窗面板 (`plugins/clock/qml/Panel.qml`，宽 560px，顶部居中停靠)**：
   - Hero 今日大号日期（浏览其他月份时点击可回到今天）。
   - 年度进度条 + 双击进入 **Memento Mori**（出生年份 & 预期寿命）内联编辑与人生进度条。
   - 6×7 固定高度月历网格，左侧显示 ISO 周数与分隔细线；点击“周”表头切换周一/周日起始；支持滚轮切月及全套键盘快捷键（`←/→`、`[`/`]`、`↑/↓`、`{`/`}`、`t`、`w`、`Tab`、`Esc`）。
@@ -98,7 +98,7 @@ Socket 路径：`$XDG_RUNTIME_DIR/omarchy-waybar.sock`，采用单行 JSON 消�
 - **状态栏**：
   - 由 `pactl subscribe` 事件驱动，**仅输出简洁图标**（耳机 `󰋋` / 音量三档 `` `` `` / 静音 ``，保持与原状态栏一致宽度），设备名与音量心情文案放在 `tooltip`。
   - **左键**：打开/关闭音频弹窗；**右键**：全局静音/取消静音；**滚轮**：±5% 调节有效输出音量（自动穿透 DSP/EasyEffects 虚拟 Sink 到物理输出设备）。
-- **弹窗面板 (`qml/panels/audio/Panel.qml`，宽 380px，最大高 560px，靠右停靠)**：
+- **弹窗面板 (`plugins/audio/qml/Panel.qml`，宽 380px，最大高 560px，靠右停靠)**：
   - Hero 区域：状态图标、标题、8 档中文音量心情文案（静音/寂静/耳语/低语/轻松聆听/平稳律动/开到最大/派对模式/音乐厅）与总静音开关。
   - 输出控制：百分比、0~100% 滑块（右键静音）及可用输出设备列表（遍历所有声道求均值的音量解析，兼容 `aux0..aux7` 等 Pro Audio 设备；过滤不可用端口；点击切换默认输出并迁移应用流）。
   - 输入控制：百分比、0~100% 滑块（右键静音）及可用输入设备列表（过滤 `.monitor` 与不可用端口，点击切换并迁移录音流）。
@@ -110,7 +110,7 @@ Socket 路径：`$XDG_RUNTIME_DIR/omarchy-waybar.sock`，采用单行 JSON 消�
 - **状态栏**：
   - 由 `nmcli monitor` 事件驱动 + `QtDBus` 读取 NetworkManager 连通性，**仅输出简洁图标**（有线 `󰈀` / 受限有线 `󰈂` / Wi-Fi 五档 `󰤯󰤟󰤢󰤥󰤨` / 门户或受限 Wi-Fi `󰤩` / 断网 `󰤮`），详细信息放在 `tooltip`。
   - **左键**：打开/关闭网络弹窗；**右键**：切换 Wi-Fi 开关。
-- **弹窗面板 (`qml/panels/network/Panel.qml`，宽 380px，靠右停靠)**：
+- **弹窗面板 (`plugins/network/qml/Panel.qml`，宽 380px，靠右停靠)**：
   - Hero 区域：连接图标、SSID 或 `以太网 (速率)`、中文连接短语轮播；当存在无线网卡时在右侧显示 Wi-Fi 硬件开关。
   - Captive Portal 提示条：受限或需门户认证时显示高亮“登录网络”按钮，点击通过 `xdg-open` 打开认证探测页并后台轮询恢复状态。
   - 2×4 实时连接详情网格：Ping（5 次均值）、丢包率（24 次滑动窗）、接收速率、发送速率、已下载、已上传、IP 地址（点击复制）、网关（点击复制）。
@@ -126,8 +126,9 @@ Socket 路径：`$XDG_RUNTIME_DIR/omarchy-waybar.sock`，采用单行 JSON 消�
 ├── MIGRATION-PLAN.md                # 本方案文档
 ├── omarchy-waybar.pro               # qmake6 构建配置
 ├── install.sh                       # 编译、资源安装、Waybar 与 systemd 部署脚本
-├── src/                             # C++ Qt6 宿主源码
-├── qml/                             # 适配后的 QML 视图、Commons、Ui 与三面板
+├── plugins/                         # clock、audio、network、weather：各自的 src、qml、构建清单及测试
+├── src/                             # 公共 C++ Qt6 宿主与 IPC
+├── qml/                             # 主窗口与共享 Commons、Ui
 ├── waybar/                          # 适配 omarchy-niri 的 config.jsonc 与 style-large.css 副本
 └── systemd/                         # omarchy-waybar.service 用户级服务单元
 ```

@@ -1,4 +1,6 @@
 #include "audio_backend.h"
+#include "codex_backend.h"
+#include "codex_image.h"
 #include "daemon_server.h"
 #include "ipc_common.h"
 #include "network_backend.h"
@@ -28,11 +30,11 @@ namespace {
 int runWatchMode(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     if (argc < 3) {
-        std::fprintf(stderr, "Usage: omarchy-waybar watch <clock|audio|network|weather>\n");
+        std::fprintf(stderr, "Usage: omarchy-waybar watch <clock|audio|network|weather|codex>\n");
         return 2;
     }
     const QString module = QString::fromUtf8(argv[2]);
-    if (module != QStringLiteral("clock") && module != QStringLiteral("audio") && module != QStringLiteral("network") && module != QStringLiteral("weather")) {
+    if (module != QStringLiteral("clock") && module != QStringLiteral("audio") && module != QStringLiteral("network") && module != QStringLiteral("weather") && module != QStringLiteral("codex")) {
         std::fprintf(stderr, "Unknown module: %s\n", qPrintable(module));
         return 2;
     }
@@ -167,6 +169,7 @@ int runDaemonMode(int argc, char **argv) {
     AudioBackend audio;
     NetworkBackend network;
     WeatherBackend weather;
+    CodexBackend codex;
 
     const QString dataDir = ShellBridge::resolveDataDir();
     const QString qmlRoot = dataDir + QStringLiteral("/qml");
@@ -191,7 +194,7 @@ int runDaemonMode(int argc, char **argv) {
         return 1;
     }
 
-    DaemonServer server(&bridge, &audio, &network, &weather, window);
+    DaemonServer server(&bridge, &audio, &network, &weather, &codex, window);
     if (!server.start()) {
         std::fprintf(stderr, "Failed to listen on %s\n", qPrintable(Ipc::socketPath()));
         return 1;
@@ -205,6 +208,9 @@ int runDaemonMode(int argc, char **argv) {
 int main(int argc, char **argv) {
     if (argc >= 2) {
         const QString mode = QString::fromUtf8(argv[1]);
+        if (mode == QStringLiteral("codex-image")) {
+            return Codex::runImageMode(argc, argv);
+        }
         if (mode == QStringLiteral("watch")) {
             return runWatchMode(argc, argv);
         }

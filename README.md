@@ -1,12 +1,86 @@
-# Omarchy 日历 / 音量 / 网络：Waybar 移植参考源码
+# Omarchy Waybar 插件
+
+## 目录结构
+
+代码按插件模块组织，各插件统一编译进 `omarchy-waybar` 宿主。
+
+```text
+plugins/
+├── clock/       # 日历：src/、qml/、tests/、clock.pri；src/third_party/sxtwl 为农历依赖
+├── audio/       # 音频：src/、qml/、audio.pri
+├── network/     # 网络：src/、qml/、network.pri
+├── weather/     # 天气：src/、qml/、tests/、weather.pri
+└── codex/       # Codex 套餐额度：src/、tests/、codex.pri（状态栏与悬停详情）
+src/             # 公共宿主、ShellBridge、守护进程与 IPC
+qml/
+├── Main.qml     # 组合各插件面板的主窗口
+└── qs/          # 共享 Commons、Ui 组件
+waybar/          # Waybar 配置与样式
+systemd/         # 用户服务
+omarchy-source/  # 上游参考源码，保留原始布局
+```
+
+每个插件的 `.pri` 管理自身 C++ 源码、头文件与依赖，由根目录的
+`omarchy-waybar.pro` 引入。插件 QML 通过 `qs.Commons`、`qs.Ui` 使用共享组件。
+新增插件时，在 `plugins/<名称>/` 下建立 `src/`、`qml/` 和 `<名称>.pri`，
+并在根构建文件、宿主后端注册及 Waybar 配置中接入；含弹窗的插件还需接入
+`qml/Main.qml` 及安装脚本。
+
+构建：`qmake6 omarchy-waybar.pro && make -j4`。安装：`./install.sh`。
+安装后的资源保留 `qml/` 与 `plugins/<名称>/qml/` 的相对布局。
+
+离线测试可在各自独立的构建目录运行：
+
+```bash
+mkdir -p build/tests/clock build/tests/weather
+(cd build/tests/clock && qmake6 ../../../plugins/clock/tests/chinese_calendar_test.pro && make -j4 && ./chinese-calendar-test)
+(cd build/tests/weather && qmake6 ../../../plugins/weather/tests/weather_test.pro && make -j4 && ./weather-test)
+```
+
+## Codex 套餐剩余额度
+
+`plugins/codex/` 通过官方 Codex App Server 的 `account/rateLimits/read` 接口读取
+ChatGPT 登录账户的套餐额度。使用 JSON-RPC over stdio，依次发送 `initialize`、
+`initialized`、`account/rateLimits/read`，查询完成后关闭子进程。
+插件不发起模型对话，也不自行读取或保存登录令牌。
+
+- 时间左侧显示 Nerd Font OpenAI 图标（`nf-cod-openai`，`U+EC81`），居中嵌入 24px 双色圆环。
+- 上半圈蓝紫色显示 5 小时剩余额度，下半圈青绿色显示 7 天剩余额度，各半圈独立表示 0–100%。
+- 额度减少时，上下两段都向右侧收缩；使用 1.9px 细圆环、圆头端点和两侧间隙，中央图标缩为 10.5px。
+- 悬停显示各窗口的实际长度、套餐、重置时间（本地时区）及接口提供的积分余额。
+- 每 5 分钟刷新；左键立即刷新。
+- 缺失窗口显示灰色虚线半圈；失败时保留上次结果并降低圆环透明度，悬停可查看失败提示和更新时间。
+- 优先展示 `codex` 额度桶，其他服务端返回的桶列在悬停详情中。
+
+前提：本机安装支持该 RPC 的 Codex CLI，并通过 `codex login` 使用 ChatGPT 账户登录。
+API Key 登录或第三方提供商未必能返回 ChatGPT 套餐额度；这些情况会显示不可用。
+可通过环境变量 `OMARCHY_CODEX_BIN` 指定 CLI 可执行文件的完整路径；默认从 PATH
+或 `~/.local/bin/codex` 查找。systemd 服务使用的登录账户及 `CODEX_HOME` 应与 CLI 一致。
+
+入口：`omarchy-waybar watch codex`；手动刷新：`omarchy-waybar cmd codex-refresh`。
+Waybar 配置使用 `image#codex`，OpenAI 字体图标绘制在仪表盘中央。
+`omarchy-waybar codex-image` 从守护进程读取已有快照，在用户缓存目录原子更新 SVG，
+返回图片路径和悬停详情。Waybar 每 2 秒重载图片，不会额外查询远端接口。
+额度窗口按服务端 `windowDurationMins` 匹配 300 和 10080，不把其他窗口误标为 5 小时或 7 天。
+执行根目录 `./install.sh` 部署更新。
+
+```bash
+mkdir -p build/tests/codex
+(cd build/tests/codex && qmake6 ../../../plugins/codex/tests/codex_test.pro && make -j4 && ./codex-test)
+```
+
+官方接口文档：[Codex App Server](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)。
+额度按窗口返回使用比例，剩余量为 `100 - usedPercent`；不能据此换算剩余消息数或 token 数。
+源码中存在 `/wham/usage` HTTP 路由，但本模块使用文档化的本地 RPC，认证由 Codex CLI 管理。
+App Server 在本机 CLI 帮助中仍标记 experimental，升级 CLI 后应检查兼容性。
 
 ## 本机 Waybar 天气移植
 
 天气入口位于状态栏中央、时间右侧。左键打开详情，中键刷新，右键显示天气通知。
 弹窗支持当前温度、体感、风速、湿度、未来三天预报、城市搜索、自动定位和摄氏/华氏切换。
 
-`src/weather_backend.*` 使用 Qt Network 异步请求；`src/weather_model.*` 负责 Open-Meteo / wttr.in
-数据解析、天气图标和单位转换；`qml/panels/weather/Panel.qml` 负责展示和输入绑定。
+`plugins/weather/src/weather_backend.*` 使用 Qt Network 异步请求；`plugins/weather/src/weather_model.*` 负责 Open-Meteo / wttr.in
+数据解析、天气图标和单位转换；`plugins/weather/qml/Panel.qml` 负责展示和输入绑定。
 界面参考 SER8 VM116 的 `/usr/share/omarchy/shell/plugins/panels/weather/`（2026-12-08 读取）。
 网络、解析和刷新逻辑均为 C++，没有新增 JavaScript 模型或天气脚本。
 
@@ -22,7 +96,7 @@ Waybar 入口：`omarchy-waybar watch weather`；命令：`cmd toggle weather`�
 `cmd weather-status`。项目 `waybar/config.jsonc` 和 `waybar/style.css` 对应本机正在使用的
 `~/.config/waybar/` 配置。
 
-构建及运行离线测试：在独立构建目录执行 `qmake6 <项目>/tests/weather_test.pro`、`make`，
+构建及运行离线测试：在独立构建目录执行 `qmake6 <项目>/plugins/weather/tests/weather_test.pro`、`make`，
 然后运行生成的 `weather-test`。测试使用 C++ 模拟网络响应，不请求外部接口。
 
 来源：SER8 VM116（Omarchy），/usr/share/omarchy。按原文件逐字节复制，无运行时安装、无 Waybar 配置更改。

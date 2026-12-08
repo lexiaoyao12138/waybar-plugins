@@ -2,10 +2,10 @@ import QtQuick
 import QtQuick.Window
 import qs.Commons
 import qs.Commons as Commons
-import "panels/clock" as ClockPanelNs
-import "panels/audio" as AudioPanelNs
-import "panels/network" as NetworkPanelNs
-import "panels/weather" as WeatherPanelNs
+import "../plugins/clock/qml" as ClockPanelNs
+import "../plugins/audio/qml" as AudioPanelNs
+import "../plugins/network/qml" as NetworkPanelNs
+import "../plugins/weather/qml" as WeatherPanelNs
 
 Window {
   id: overlayWindow

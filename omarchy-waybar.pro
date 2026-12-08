@@ -11,26 +11,19 @@ DEFINES += OMARCHY_WAYBAR_SOURCE_DIR=\\\"$$PWD\\\"
 INCLUDEPATH += src /usr/include/LayerShellQt
 LIBS += -lLayerShellQtInterface
 
+# Shared application host and IPC. Plugin sources are owned by each module.
 SOURCES += \
     src/main.cpp \
     src/shell_bridge.cpp \
-    src/chinese_calendar.cpp \
-    src/audio_backend.cpp \
-    src/network_backend.cpp \
-    src/weather_backend.cpp \
-    src/weather_model.cpp \
     src/daemon_server.cpp
 
 HEADERS += \
     src/ipc_common.h \
     src/shell_bridge.h \
-    src/chinese_calendar.h \
-    src/audio_backend.h \
-    src/network_backend.h \
-    src/weather_backend.h \
-    src/weather_model.h \
     src/daemon_server.h
 
-# Vendored C++ astronomical calendar; no runtime network dependencies.
-SOURCES += $$files(src/third_party/sxtwl/*.cpp)
-HEADERS += $$files(src/third_party/sxtwl/*.h)
+include(plugins/clock/clock.pri)
+include(plugins/audio/audio.pri)
+include(plugins/network/network.pri)
+include(plugins/weather/weather.pri)
+include(plugins/codex/codex.pri)

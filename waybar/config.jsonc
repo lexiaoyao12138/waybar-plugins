@@ -10,6 +10,7 @@
     "niri/window"
   ],
   "modules-center": [
+    "image#codex",
     "custom/clock",
     "custom/weather",
     "custom/weather-temperature"
@@ -182,5 +183,12 @@
     "align": 0.5,
     "optical-align": true,
     "optical-center": "bounds"
+  },
+  "image#codex": {
+    "exec": "$HOME/.local/bin/omarchy-waybar codex-image",
+    "size": 24,
+    "interval": 2,
+    "tooltip": true,
+    "on-click": "$HOME/.local/bin/omarchy-waybar cmd codex-refresh"
   }
 }

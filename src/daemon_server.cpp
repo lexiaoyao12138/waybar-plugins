@@ -1,5 +1,6 @@
 #include "daemon_server.h"
 #include "audio_backend.h"
+#include "codex_backend.h"
 #include "ipc_common.h"
 #include "network_backend.h"
 #include "shell_bridge.h"
@@ -14,6 +15,7 @@ DaemonServer::DaemonServer(ShellBridge *bridge,
                            AudioBackend *audio,
                            NetworkBackend *network,
                            WeatherBackend *weather,
+                           CodexBackend *codex,
                            QQuickWindow *window,
                            QObject *parent)
     : QObject(parent)
@@ -21,6 +23,7 @@ DaemonServer::DaemonServer(ShellBridge *bridge,
     , m_audio(audio)
     , m_network(network)
     , m_weather(weather)
+    , m_codex(codex)
     , m_window(window) {
     setupLayerShell();
 
@@ -52,6 +55,9 @@ DaemonServer::DaemonServer(ShellBridge *bridge,
     });
     connect(m_weather, &WeatherBackend::barLineChanged, this, [this](const QByteArray &line) {
         broadcastModule(QStringLiteral("weather"), line);
+    });
+    connect(m_codex, &CodexBackend::barLineChanged, this, [this](const QByteArray &line) {
+        broadcastModule(QStringLiteral("codex"), line);
     });
 }
 
@@ -124,7 +130,7 @@ void DaemonServer::handleMessage(QLocalSocket *sock, const QByteArray &line) {
     const QString op = obj.value(QStringLiteral("op")).toString();
     if (op == QStringLiteral("watch")) {
         const QString mod = obj.value(QStringLiteral("module")).toString();
-        if (mod != QStringLiteral("clock") && mod != QStringLiteral("audio") && mod != QStringLiteral("network") && mod != QStringLiteral("weather")) {
+        if (mod != QStringLiteral("clock") && mod != QStringLiteral("audio") && mod != QStringLiteral("network") && mod != QStringLiteral("weather") && mod != QStringLiteral("codex")) {
             sock->close();
             return;
         }
@@ -136,6 +142,7 @@ void DaemonServer::handleMessage(QLocalSocket *sock, const QByteArray &line) {
         else if (mod == QStringLiteral("audio")) current = m_audio->currentBarLine();
         else if (mod == QStringLiteral("network")) current = m_network->currentBarLine();
         else if (mod == QStringLiteral("weather")) current = m_weather->currentBarLine();
+        else if (mod == QStringLiteral("codex")) current = m_codex->currentBarLine();
         if (!current.isEmpty()) {
             sock->write(current);
             sock->flush();
@@ -169,6 +176,8 @@ void DaemonServer::handleCommand(const QString &action, const QString &arg) {
         m_audio->stepOutputVolume(ok ? delta : 0.05);
     } else if (action == QStringLiteral("network-toggle-wifi")) {
         m_network->toggleWifi();
+    } else if (action == QStringLiteral("codex-refresh")) {
+        m_codex->refresh();
     } else if (action == QStringLiteral("weather-refresh")) {
         m_weather->refresh();
     } else if (action == QStringLiteral("weather-status")) {
