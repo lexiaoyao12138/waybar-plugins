@@ -1,0 +1,111 @@
+/* SF Pro optical-density refinement; all existing actions preserved. */
+* {
+    font-family: "SF Pro Display", "Noto Sans CJK SC", "FontAwesome", "JetBrainsMono Nerd Font";
+    font-size: 15px;
+    font-weight: 600;
+    min-height: 0;
+    border: none;
+    border-radius: 0;
+    text-shadow: none;
+    box-shadow: none;
+    color: #f1f2f6;
+}
+window#waybar {
+    background: rgba(27, 29, 36, 0.84);
+    border-bottom: 1px solid rgba(255,255,255,0.14);
+    box-shadow: inset 0 1px rgba(255,255,255,0.025);
+}
+window#waybar.empty { background: rgba(27, 29, 36, 0.84); }
+window#waybar > box { background: transparent; }
+.modules-left { margin-left: 12px; }
+.modules-right { margin-right: 12px; }
+#workspaces { margin: 0 6px; }
+#workspaces button {
+    padding: 0 8px;
+    min-width: 14px;
+    margin: 4px 1px;
+    border-radius: 5px;
+    background: transparent;
+    color: rgba(241,242,246,0.55);
+}
+#workspaces button.active, #workspaces button.focused {
+    background: rgba(255,255,255,0.14);
+    color: #ffffff;
+    box-shadow: inset 0 -1px rgba(255,255,255,0.10);
+}
+#workspaces button:hover { background: rgba(255,255,255,0.10); }
+#custom-omarchy, #window, #custom-clock, #tray, #bluetooth, #custom-network,
+#custom-audio, #custom-expand-icon, #custom-power,
+#lexiaoyao-cpu, #lexiaoyao-memory, #lexiaoyao-disk {
+    background: transparent;
+    padding: 0 7px;
+    margin: 3px 1px;
+    border-radius: 5px;
+}
+#custom-omarchy { padding-left: 3px; padding-right: 9px; }
+#window { padding: 0 8px; }
+#custom-clock { font-weight: 600; padding: 0 12px; }
+#lexiaoyao-cpu, #lexiaoyao-memory, #lexiaoyao-disk {
+    font-size: 14px;
+    color: #e1e3ea;
+}
+#custom-expand-icon, #custom-network, #bluetooth, #custom-audio, #custom-power {
+    font-family: "FontAwesome", "JetBrainsMono Nerd Font Propo", "SF Pro Display";
+    font-weight: normal;
+    font-size: 15px;
+}
+#custom-clock:hover, #custom-omarchy:hover, #custom-audio:hover, #custom-network:hover,
+#bluetooth:hover, #custom-power:hover, #custom-expand-icon:hover {
+    background: rgba(255,255,255,0.10);
+}
+#lexiaoyao-cpu.warning, #lexiaoyao-memory.warning, #lexiaoyao-disk.warning { color: #f0c483; }
+#lexiaoyao-cpu.critical, #lexiaoyao-memory.critical, #lexiaoyao-disk.critical { color: #ff8585; }
+#lexiaoyao-cpu.unavailable, #lexiaoyao-memory.unavailable, #lexiaoyao-disk.unavailable { color: #858996; }
+#custom-network.disconnected, #custom-audio.muted, #bluetooth.off, #bluetooth.disabled { color: #9195a1; }
+tooltip, menu {
+    background: #23252d;
+    color: #f1f2f6;
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 8px;
+}
+tooltip label { padding: 8px 10px; font-weight: 500; }
+menuitem { padding: 6px 10px; border-radius: 5px; }
+menuitem:hover { background: rgba(255,255,255,0.10); }
+
+
+/* Ink bounds define module width. Exactly 8 logical px between visible contents.
+   Do not add per-module horizontal padding/min-width to this strip. */
+.modules-right > widget > *,
+#tray, #bluetooth, #custom-network, #custom-audio, #custom-power,
+#lexiaoyao-cpu, #lexiaoyao-memory, #lexiaoyao-disk,
+#lexiaoyao-net-up, #lexiaoyao-net-down {
+  margin: 0; padding: 0; min-width: 0; min-height: 0;
+  background: transparent; border: none;
+}
+#lexiaoyao-cpu, #lexiaoyao-memory, #lexiaoyao-disk,
+#lexiaoyao-net-up, #lexiaoyao-net-down { color: #e1e3ea; font-size: 14px; }
+.metrics-icon { font-family: "JetBrainsMono Nerd Font Propo"; font-size: 14px; font-weight: normal; }
+#lexiaoyao-memory .metrics-icon { font-size: 15px; }
+#lexiaoyao-disk .metrics-icon { font-size: 13px; }
+.metrics-value { font-family: "SF Pro Display"; font-size: 14px; font-weight: 600; font-feature-settings: "tnum"; }
+/* No baseline compensation on containers: each ink label centers its own drawing. */
+
+/* The left strip follows the same ink-to-ink rule, including workspace digits. */
+#custom-omarchy, #window, #custom-clock, #workspaces {
+  padding: 0; margin: 0; min-width: 0;
+}
+/* All workspace targets remain 24x24, including the active background. */
+#workspaces button {
+  padding: 0; margin: 0; min-width: 24px; min-height: 24px;
+}
+.metrics-icon, .metrics-value { color: inherit; }
+#tray widget, #tray image { padding: 0; margin: 0; min-width: 0; }
+
+/* Weather uses optical-align to center its painted glyph vertically. */
+#custom-weather {
+  margin: 0; padding: 0; min-width: 0; min-height: 0;
+  font-family: "JetBrainsMono Nerd Font Propo";
+  font-size: 18px; font-weight: normal;
+}
+#custom-weather:hover { color: #ffffff; }
+#custom-weather.unavailable, #custom-weather.stale { color: #9195a1; }

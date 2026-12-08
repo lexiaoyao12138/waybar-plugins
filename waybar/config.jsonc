@@ -1,0 +1,174 @@
+{
+  "reload_style_on_change": false,
+  "layer": "top",
+  "position": "top",
+  "spacing": 8,
+  "height": 32,
+  "modules-left": [
+    "custom/omarchy",
+    "niri/workspaces",
+    "niri/window"
+  ],
+  "modules-center": [
+    "custom/clock",
+    "custom/weather"
+  ],
+  "modules-right": [
+    "tray",
+    "bluetooth",
+    "custom/network",
+    "custom/audio",
+    "lexiaoyao/net-up",
+    "lexiaoyao/net-down",
+    "lexiaoyao/cpu",
+    "lexiaoyao/memory",
+    "lexiaoyao/disk",
+    "custom/power"
+  ],
+  "custom/omarchy": {
+    "format": "<span font='omarchy'></span>",
+    "on-click": "$HOME/.local/bin/niri-launcher",
+    "on-click-right": "$HOME/.local/bin/niri-terminal",
+    "tooltip-format": "Applications\n\nSuper + Space",
+    "tooltip": false,
+    "optical-align": true
+  },
+  "custom/clock": {
+    "exec": "$HOME/.local/bin/omarchy-waybar watch clock",
+    "return-type": "json",
+    "format": "{}",
+    "tooltip": false,
+    "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle clock",
+    "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd clock-cycle-format",
+    "on-click-middle": "$HOME/.local/bin/omarchy-waybar cmd clock-timezone",
+    "optical-align": true
+  },
+  "custom/network": {
+    "exec": "$HOME/.local/bin/omarchy-waybar watch network",
+    "return-type": "json",
+    "format": "{}",
+    "tooltip": false,
+    "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle network",
+    "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd network-toggle-wifi",
+    "align": 0.5,
+    "optical-align": true
+  },
+  "bluetooth": {
+    "format": "",
+    "format-off": "󰂲",
+    "format-disabled": "󰂲",
+    "format-connected": "󰂱",
+    "format-no-controller": "",
+    "tooltip-format": "Devices connected: {num_connections}",
+    "on-click": "/usr/bin/kcmshell6 kcm_bluetooth",
+    "tooltip": false,
+    "align": 0.5,
+    "optical-align": true
+  },
+  "custom/audio": {
+    "exec": "$HOME/.local/bin/omarchy-waybar watch audio",
+    "return-type": "json",
+    "format": "{}",
+    "tooltip": false,
+    "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle audio",
+    "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd audio-mute-all",
+    "on-scroll-up": "$HOME/.local/bin/omarchy-waybar cmd audio-volume-step 0.05",
+    "on-scroll-down": "$HOME/.local/bin/omarchy-waybar cmd audio-volume-step -0.05",
+    "align": 0.5,
+    "optical-align": true
+  },
+  "tray": {
+    "icon-size": 14,
+    "spacing": 8,
+    "tooltip": false,
+    "show-passive-items": true,
+    "icons": {
+      "flameshot": "resource:///org/lexiaoyao/waybar/icons/camera.svg",
+      "Motrix_status_icon_*": "resource:///org/lexiaoyao/waybar/icons/download.svg",
+      "Cachy-Update": "resource:///org/lexiaoyao/waybar/icons/shop.svg",
+      "Antigravity_status_icon_*": "resource:///org/lexiaoyao/waybar/icons/antigravity-curve.svg",
+      "verba": "resource:///org/lexiaoyao/waybar/icons/microphone.svg",
+      "Fcitx": "resource:///org/lexiaoyao/waybar/icons/keyboard.svg"
+    },
+    "optical-align": true
+  },
+  "niri/workspaces": {
+    "format": "{value}",
+    "format-icons": {
+      "default": "",
+      "1": "1",
+      "2": "2",
+      "3": "3",
+      "4": "4",
+      "5": "5",
+      "6": "6",
+      "7": "7",
+      "8": "8",
+      "9": "9",
+      "10": "0",
+      "active": "󱓻",
+      "focused": "󱓻"
+    },
+    "tooltip": false,
+    "optical-align": true,
+    "spacing": 8
+  },
+  "margin-top": 0,
+  "margin-bottom": 0,
+  "margin-left": 0,
+  "margin-right": 0,
+  "custom/power": {
+    "format": "",
+    "tooltip-format": "Power menu: Shutdown / Restart / Log out",
+    "on-click": "$HOME/.local/bin/niri-session-menu",
+    "on-click-right": "$HOME/.local/bin/niri-session-menu",
+    "tooltip": false,
+    "align": 0.5,
+    "optical-align": true
+  },
+  "niri/window": {
+    "format": "",
+    "icon": true,
+    "icon-size": 18,
+    "tooltip": false,
+    "separate-outputs": true,
+    "show-empty": false,
+    "optical-align": true,
+    "icon-spacing": 0
+  },
+  "lexiaoyao/net-up": {
+    "tooltip": false,
+    "interface": "ens18"
+  },
+  "lexiaoyao/net-down": {
+    "tooltip": false,
+    "interface": "ens18"
+  },
+  "lexiaoyao/cpu": {
+    "tooltip": false,
+    "cursor": false,
+    "on-click-right": "$HOME/.local/bin/niri-terminal"
+  },
+  "lexiaoyao/memory": {
+    "tooltip": false,
+    "cursor": false,
+    "on-click-right": "$HOME/.local/bin/niri-terminal"
+  },
+  "lexiaoyao/disk": {
+    "tooltip": false,
+    "cursor": false,
+    "on-click-right": "$HOME/.local/bin/niri-terminal"
+  },
+  "custom/weather": {
+    "exec": "$HOME/.local/bin/omarchy-waybar watch weather",
+    "return-type": "json",
+    "format": "{}",
+    "tooltip": false,
+    "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle weather",
+    "on-click-middle": "$HOME/.local/bin/omarchy-waybar cmd weather-refresh",
+    "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd weather-status",
+    "align": 0.5,
+    "optical-align": true,
+    "optical-center": "bounds"
+  }
+}

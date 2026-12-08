@@ -1,0 +1,64 @@
+@import "style.css";
+/* Omarchy layout, scaled for comfortable reading on the 4K display. */
+* { font-size: 16px; }
+.modules-left { margin-left: 11px; }
+.modules-right { margin-right: 11px; }
+#workspaces button { padding: 0 8px; min-width: 12px; }
+#cpu, #battery, #pulseaudio, #custom-audio, #custom-omarchy, #custom-update { min-width: 16px; margin: 0 10px; }
+#tray { margin-right: 21px; }
+#bluetooth { margin-right: 23px; }
+#network, #custom-network { min-width: 16px; margin-right: 17px; }
+#custom-expand-icon { margin-right: 24px; }
+#clock, #custom-clock { margin-left: 12px; padding: 0 10px; }
+
+/* Opaque background; no background blur. */
+window#waybar {
+  background-color: #1a1b26;
+  border-bottom: 1px solid rgba(169, 177, 214, 0.14);
+}
+/* Child nodes share the single opaque top-level background. */
+window#waybar * { background-color: transparent; background-image: none; box-shadow: none; }
+
+#custom-clock,
+#custom-network,
+#custom-audio {
+  color: #a9b1d6;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+#custom-clock:hover,
+#custom-network:hover,
+#custom-audio:hover {
+  color: #c0caf5;
+}
+
+#custom-clock.active,
+#custom-network.active,
+#custom-audio.active {
+  color: #7aa2f7;
+}
+
+#custom-network.urgent {
+  color: #f7768e;
+}
+
+#custom-audio.muted {
+  opacity: 0.55;
+}
+
+#custom-power { min-width: 20px; margin: 0 10px; color: #7aa2f7; }
+#custom-power:hover { color: #f7768e; }
+
+/* Shared real-time hardware graphs. */
+#custom-hw-cpu, #custom-hw-gpu, #custom-hw-memory, #custom-hw-disk { margin: 0 8px; padding: 0; font-size: 14px; }
+#custom-hw-cpu { color: #7aa2f7; }
+#custom-hw-gpu { color: #bb9af7; }
+#custom-hw-memory { color: #9ece6a; }
+#custom-hw-disk { color: #e0af68; }
+#custom-hw-cpu.warning, #custom-hw-gpu.warning, #custom-hw-memory.warning, #custom-hw-disk.warning { color: #ff9e64; }
+#custom-hw-cpu.critical, #custom-hw-gpu.critical, #custom-hw-memory.critical, #custom-hw-disk.critical { color: #f7768e; }
+#custom-hw-cpu.unavailable, #custom-hw-gpu.unavailable, #custom-hw-memory.unavailable, #custom-hw-disk.unavailable { color: #565f89; }
+
+/* Focused application icon only; no long window title. */
+#window { margin: 0 10px; padding: 0; }
+#window image { margin: 0; padding: 0; }

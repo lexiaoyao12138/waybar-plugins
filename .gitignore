@@ -1,0 +1,9 @@
+/build/
+/Makefile
+**/.qmake.stash
+**/.agents/
+**/.aws/
+**/.codex/
+**/__pycache__/
+*.o
+*.pyc

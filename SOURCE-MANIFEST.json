@@ -1,0 +1,819 @@
+{
+  "source_machine": "SER8 VM116 / omarchy",
+  "source_root": "/usr/share/omarchy",
+  "exported_at_utc": "2026-12-03T06:17:26.283362+00:00",
+  "source_file_count": 114,
+  "source_total_bytes": 1003441,
+  "helpers_direct_references": [
+    "omarchy-audio-input-set-default",
+    "omarchy-audio-output-set-default",
+    "omarchy-audio-output-sink",
+    "omarchy-audio-sink-availability",
+    "omarchy-dns",
+    "omarchy-launch-floating-terminal-with-presentation",
+    "omarchy-menu-timezone",
+    "omarchy-network-band",
+    "omarchy-network-captive-portal",
+    "omarchy-network-status"
+  ],
+  "files": [
+    {
+      "source": "/usr/share/omarchy/bin/omarchy-audio-input-set-default",
+      "path": "omarchy-source/bin/omarchy-audio-input-set-default",
+      "sha256": "753239a07324ebb53170a21aaf8bb88812046a49decb6e09d5cec87850f38be9",
+      "bytes": 1185,
+      "mode": 493
+    },
+    {
+      "source": "/usr/share/omarchy/bin/omarchy-audio-output-set-default",
+      "path": "omarchy-source/bin/omarchy-audio-output-set-default",
+      "sha256": "cb6244584eed45bca830fd412f3f937af3bd00b4ec1490786e54daa8ed463506",
+      "bytes": 1258,
+      "mode": 493
+    },
+    {
+      "source": "/usr/share/omarchy/bin/omarchy-audio-output-sink",
+      "path": "omarchy-source/bin/omarchy-audio-output-sink",
+      "sha256": "ab0b3f92c546d09a24fbf300f4892a1aadac06746438f663bd85138a3492ecfd",
+      "bytes": 3680,
+      "mode": 493
+    },
+    {
+      "source": "/usr/share/omarchy/bin/omarchy-audio-sink-availability",
+      "path": "omarchy-source/bin/omarchy-audio-sink-availability",
+      "sha256": "eee3da5e97e1cc0803e4ba1710df13224cf90e0c4148b730d034161ea486aab3",
+      "bytes": 1528,
+      "mode": 493
+    },
+    {
+      "source": "/usr/share/omarchy/bin/omarchy-dns",
+      "path": "omarchy-source/bin/omarchy-dns",
+      "sha256": "258bea5f2a1db7f3edd67e5d7ed4c14c5c4c5dc96608c5cdafb8970d2a8bc7fb",
+      "bytes": 9309,
+      "mode": 493
+    },
+    {
+      "source": "/usr/share/omarchy/bin/omarchy-launch-floating-terminal-with-presentation",
+      "path": "omarchy-source/bin/omarchy-launch-floating-terminal-with-presentation",
+      "sha256": "e84d6a47e397f473f06d5f62a9f69f1b441599333a80cb1ff6a798ce9eb10b3d",
+      "bytes": 634,
+      "mode": 493
+    },
+    {
+      "source": "/usr/share/omarchy/bin/omarchy-menu-timezone",
+      "path": "omarchy-source/bin/omarchy-menu-timezone",
+      "sha256": "697de38e3a24364835239704f02a993ff67aadb14df2632ffe03913e52c0751d",
+      "bytes": 412,
+      "mode": 493
+    },
+    {
+      "source": "/usr/share/omarchy/bin/omarchy-network-band",
+      "path": "omarchy-source/bin/omarchy-network-band",
+      "sha256": "89349eb91c7064060d108ba68abdecf887716e2b2da33c9b7682551d3fe95e79",
+      "bytes": 5569,
+      "mode": 493
+    },
+    {
+      "source": "/usr/share/omarchy/bin/omarchy-network-captive-portal",
+      "path": "omarchy-source/bin/omarchy-network-captive-portal",
+      "sha256": "5b343b07beb99f7c03531736689b550113983d12ea87e051ba081cb436bc2002",
+      "bytes": 4276,
+      "mode": 493
+    },
+    {
+      "source": "/usr/share/omarchy/bin/omarchy-network-status",
+      "path": "omarchy-source/bin/omarchy-network-status",
+      "sha256": "edb1e1d8ce3e3afbd1d086c1064bff1c6fb0f38e5ba147cdea3aeae0e263773a",
+      "bytes": 4038,
+      "mode": 493
+    },
+    {
+      "source": "/usr/share/omarchy/default/i18n/en/shell.json",
+      "path": "omarchy-source/default/i18n/en/shell.json",
+      "sha256": "c34e291f8309073442ed9d2cfa971877b04c1bd4eaea9462f2f3906fce758584",
+      "bytes": 22163,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/default/i18n/locales.json",
+      "path": "omarchy-source/default/i18n/locales.json",
+      "sha256": "dbe622637c2ee6acb320c0ba6f02cc2eb6338642ae71aa2a8e10e93a5f3beace",
+      "bytes": 8718,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/default/i18n/zh-CN/shell.json",
+      "path": "omarchy-source/default/i18n/zh-CN/shell.json",
+      "sha256": "acd3234cba6211b422febb49f7d05dcf808f5ae5152cde44946fee8d02ca678c",
+      "bytes": 21575,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/default/i18n/zh-TW/shell.json",
+      "path": "omarchy-source/default/i18n/zh-TW/shell.json",
+      "sha256": "f6e96c8efa801a795f0092f4c7c519f0330a49ab3bc86457ddb51ea6972c390c",
+      "bytes": 21657,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/AudioNodes.qml",
+      "path": "omarchy-source/shell/Commons/AudioNodes.qml",
+      "sha256": "f56c5dac50890998ea5a47f553241ec55b093117be809ad83fb88ad910821365",
+      "bytes": 1583,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/AudioNodesModel.js",
+      "path": "omarchy-source/shell/Commons/AudioNodesModel.js",
+      "sha256": "3be87c317b9960c4f57b71c65bd21be7240eb6212847db7a3575266266192628",
+      "bytes": 3468,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/Border.qml",
+      "path": "omarchy-source/shell/Commons/Border.qml",
+      "sha256": "4062986c0226eed4a7e054381ddf3f5bdbe20081a0c2f5efd7803a8606ea4b07",
+      "bytes": 10171,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/BorderGeometry.js",
+      "path": "omarchy-source/shell/Commons/BorderGeometry.js",
+      "sha256": "8b99fb8d32a2f4ccb72f09a1c6421771d7329555c59bff69d181f1218033c85d",
+      "bytes": 12503,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/Color.qml",
+      "path": "omarchy-source/shell/Commons/Color.qml",
+      "sha256": "08af401286831759b63279cf6d6732d666256c751864a03bd5594ea29a29f0e5",
+      "bytes": 12817,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/I18n.qml",
+      "path": "omarchy-source/shell/Commons/I18n.qml",
+      "sha256": "ef01debf0303e3081630dbd4736b308a362f8454ae74417ff044a225156b233c",
+      "bytes": 4814,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/InputDevices.qml",
+      "path": "omarchy-source/shell/Commons/InputDevices.qml",
+      "sha256": "e1d5cbee7fc4906f158d6b28ead51458143c79416b926523d547999184474f50",
+      "bytes": 3898,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/InputMethodState.qml",
+      "path": "omarchy-source/shell/Commons/InputMethodState.qml",
+      "sha256": "5b7498d3b6ddee43db1f68a0e17a38b16e96da9d13dc0c6b137f4ba91d987e52",
+      "bytes": 800,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/IpcRegistry.qml",
+      "path": "omarchy-source/shell/Commons/IpcRegistry.qml",
+      "sha256": "e3da03778f65eed0b47a5249abc9c22afe936dd0ce49077d3cd0b3d710b0eda2",
+      "bytes": 2557,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/Numbers.js",
+      "path": "omarchy-source/shell/Commons/Numbers.js",
+      "sha256": "90c180b4161ad1553701d4b78d92321abbab8c3d6b04819d2ce6b37622855dca",
+      "bytes": 835,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/Plural.js",
+      "path": "omarchy-source/shell/Commons/Plural.js",
+      "sha256": "73a5d34fbe0e9b4656d20d8819052a24538d958cc55a732852ff9be2239f3a0a",
+      "bytes": 3510,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/ShellIpc.qml",
+      "path": "omarchy-source/shell/Commons/ShellIpc.qml",
+      "sha256": "53bcdaf6125f750029088a36c4565b7a163070f6a6cfb58067f9621e99b53809",
+      "bytes": 357,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/Style.qml",
+      "path": "omarchy-source/shell/Commons/Style.qml",
+      "sha256": "65758e4935a225984d88afee65e740bae99e335d608d12befdbe5ec5e2e57f90",
+      "bytes": 25926,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/Translations.qml",
+      "path": "omarchy-source/shell/Commons/Translations.qml",
+      "sha256": "d719fd0774dd0820108231799c969c3eeb10cd89551a76f7e821f0ad6ff479e0",
+      "bytes": 3970,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/UntypedInput.qml",
+      "path": "omarchy-source/shell/Commons/UntypedInput.qml",
+      "sha256": "b1c39c7a555db9603c35c187ee44ce1de5fcf88e84d664390d0e70f1ca72cafb",
+      "bytes": 4286,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/Util.qml",
+      "path": "omarchy-source/shell/Commons/Util.qml",
+      "sha256": "f252d02a43c9ae10d394e1a2e9349a74a81e1c83021314299b182d58c21f3cf6",
+      "bytes": 7281,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Commons/qmldir",
+      "path": "omarchy-source/shell/Commons/qmldir",
+      "sha256": "3c29f0e3ca8984a8dd2cb9227f9458147242d06873cff5c189ed5616234ed13e",
+      "bytes": 448,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/README.md",
+      "path": "omarchy-source/shell/README.md",
+      "sha256": "8c01aca99560c4730412862bc1fd0b5a6625e5b6f597e4dc50fb6c664d343189",
+      "bytes": 665,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/BackgroundMedia.qml",
+      "path": "omarchy-source/shell/Ui/BackgroundMedia.qml",
+      "sha256": "42f7fa8d57e67a8c435c5c6a10fd873440a6fa583495f2d4a851f73b9ed523f3",
+      "bytes": 1997,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/BarIconButton.qml",
+      "path": "omarchy-source/shell/Ui/BarIconButton.qml",
+      "sha256": "767b89beb1a75b79202fd43c34afd18066bc377980445908ed53ef791a09c36e",
+      "bytes": 3950,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/BarIconContent.qml",
+      "path": "omarchy-source/shell/Ui/BarIconContent.qml",
+      "sha256": "1a458e182a43b198a860ead4bc51c9d7965890f36af72fc01f7da7d5656c30be",
+      "bytes": 1504,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/BarIndicator.qml",
+      "path": "omarchy-source/shell/Ui/BarIndicator.qml",
+      "sha256": "6c5ab34cf2ef4546608f52719d7673a8fae8becfeeef9ff5c9a1d8fcbe5b966d",
+      "bytes": 2230,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/BarWidget.qml",
+      "path": "omarchy-source/shell/Ui/BarWidget.qml",
+      "sha256": "6dc5f08b92280e323b9bb8645ec530bca9c68512f3af49f6e3d5a13a6d9f99a3",
+      "bytes": 2297,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/BorderOverlay.qml",
+      "path": "omarchy-source/shell/Ui/BorderOverlay.qml",
+      "sha256": "c0aaf4f8a080712bf8dce2360d496ba1a63dcacb982a0fd9ed15bc51be333d66",
+      "bytes": 2697,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/BorderSurface.qml",
+      "path": "omarchy-source/shell/Ui/BorderSurface.qml",
+      "sha256": "e17d8150d0b0e60f431bd6df5e661f5d9fe1f5eec9c2e2420f6eff2179a45baf",
+      "bytes": 1443,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/Button.qml",
+      "path": "omarchy-source/shell/Ui/Button.qml",
+      "sha256": "93f156aaf109bd01a3daf2313d0d73b52177d24fc4fc8dd9fcae06c3402092bb",
+      "bytes": 10231,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/ButtonGroup.qml",
+      "path": "omarchy-source/shell/Ui/ButtonGroup.qml",
+      "sha256": "ab228e5f8d1089b7f3076a00087830970e97d9342e3f8a9ec62476c8d7ae7585",
+      "bytes": 4794,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/ConfirmDialog.qml",
+      "path": "omarchy-source/shell/Ui/ConfirmDialog.qml",
+      "sha256": "6ee99c757e443af24f3d1db366665654436c488018091018580014c889ac25ac",
+      "bytes": 4473,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/CursorSurface.qml",
+      "path": "omarchy-source/shell/Ui/CursorSurface.qml",
+      "sha256": "f16939e750ae68c20afdeded78b074da4d8cdbea0a4e02c5cd99bf91c06e3458",
+      "bytes": 1584,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/Dropdown.qml",
+      "path": "omarchy-source/shell/Ui/Dropdown.qml",
+      "sha256": "5159434f05b16819b23cf37d03ae9fcf65aa177aa0508129bc30437cbdfd6b16",
+      "bytes": 9462,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/FilterInput.qml",
+      "path": "omarchy-source/shell/Ui/FilterInput.qml",
+      "sha256": "4b3a159a748feb169d72d480f5d3284d4526dc2305ef689d7ab6a38e3bc0badf",
+      "bytes": 983,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/IconContentBounds.qml",
+      "path": "omarchy-source/shell/Ui/IconContentBounds.qml",
+      "sha256": "465c613d7e33f5dbfaa083f4049740a51160a68f5a802a54267a17e4b6c2700b",
+      "bytes": 5669,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/KeyboardPanel.qml",
+      "path": "omarchy-source/shell/Ui/KeyboardPanel.qml",
+      "sha256": "e8e0779598c9aaec0fb084a98c60178ab4fcfee87664a41e30f8e481684c4af9",
+      "bytes": 25008,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/MultiSelect.qml",
+      "path": "omarchy-source/shell/Ui/MultiSelect.qml",
+      "sha256": "864e6edb18ff44de656992af1d9cf5bae990480adbadd17ead155c7c50a141ca",
+      "bytes": 23646,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/NumberField.qml",
+      "path": "omarchy-source/shell/Ui/NumberField.qml",
+      "sha256": "ace8efa37fd1f423eb8046066b7ebd6d8b14cbbb113205353df820e73f9ef1f6",
+      "bytes": 2529,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/OpticalGlyph.qml",
+      "path": "omarchy-source/shell/Ui/OpticalGlyph.qml",
+      "sha256": "f3d813a32c3f4282c11772412bac061e1a09ab438d38500a84931bff21ad56e8",
+      "bytes": 3018,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/OverlayWindow.qml",
+      "path": "omarchy-source/shell/Ui/OverlayWindow.qml",
+      "sha256": "563753469de1ae53bb595ddfb0b45803615ca7000ecf05d823a50b7dd4da1e9d",
+      "bytes": 3734,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/Panel.qml",
+      "path": "omarchy-source/shell/Ui/Panel.qml",
+      "sha256": "aa268bb8597d1fe2acc775bab8e10e79f66dcfb71a3f051a6facd79c76ecd060",
+      "bytes": 1921,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/PanelActionButton.qml",
+      "path": "omarchy-source/shell/Ui/PanelActionButton.qml",
+      "sha256": "299a6b758450b04047db9d119f3d3b508b4a692fa34779d10cfde519c7cb5275",
+      "bytes": 3928,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/PanelController.qml",
+      "path": "omarchy-source/shell/Ui/PanelController.qml",
+      "sha256": "4c08895559a2a7634f6513cb08eda6e05f6ac0bf3d940085229d594b2f383108",
+      "bytes": 436,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/PanelHero.qml",
+      "path": "omarchy-source/shell/Ui/PanelHero.qml",
+      "sha256": "ce9b264b071448d37a71dbda3a60627be18b679098ea7f5326ea59a65df2d3cf",
+      "bytes": 3380,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/PanelKeyCatcher.qml",
+      "path": "omarchy-source/shell/Ui/PanelKeyCatcher.qml",
+      "sha256": "f39fe259bd811ef3be00834a888dfe4ba003b4148738e495708c2070a914c27f",
+      "bytes": 3735,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/PanelSectionHeader.qml",
+      "path": "omarchy-source/shell/Ui/PanelSectionHeader.qml",
+      "sha256": "7747685a102cb8a5f8f239acb72ce43c7c3a0326eb884db71e8427ab9c62e597",
+      "bytes": 1264,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/PanelSeparator.qml",
+      "path": "omarchy-source/shell/Ui/PanelSeparator.qml",
+      "sha256": "54b970d6a6e5683583906517c808f271227f5b47a3a1ac3a58faa3f41d822316",
+      "bytes": 517,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/PanelSlider.qml",
+      "path": "omarchy-source/shell/Ui/PanelSlider.qml",
+      "sha256": "83d965ca76ebf7e0ed486d6d205df1e9e4481c44df0d78f83c198259dd60477e",
+      "bytes": 5343,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/PanelToolTip.qml",
+      "path": "omarchy-source/shell/Ui/PanelToolTip.qml",
+      "sha256": "20632427fd51cca794d7447f19622b12420f6327d18f0b880bf4b7862389c17f",
+      "bytes": 1868,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/PluginBarApi.qml",
+      "path": "omarchy-source/shell/Ui/PluginBarApi.qml",
+      "sha256": "182bed4f712c14f50adb78cea6e4d9634ec20d42c40d22fa5eb1d5e18f8f5675",
+      "bytes": 3174,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/PointerMoveGate.qml",
+      "path": "omarchy-source/shell/Ui/PointerMoveGate.qml",
+      "sha256": "6f494aadb3b7963c35167cf1b07505c237f27ef07e4fd386f7d041ec302af51a",
+      "bytes": 1554,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/PopupCard.qml",
+      "path": "omarchy-source/shell/Ui/PopupCard.qml",
+      "sha256": "7138ab57505734e74084f8af1816206b3db0c6bc659f1f83a419638238b2d550",
+      "bytes": 8029,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/ScreenMoveRemap.qml",
+      "path": "omarchy-source/shell/Ui/ScreenMoveRemap.qml",
+      "sha256": "ae09782672877502015e517c6f58565cf79b82e0aa1dc56ee5655989863ad8a7",
+      "bytes": 1439,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/SearchableDropdown.qml",
+      "path": "omarchy-source/shell/Ui/SearchableDropdown.qml",
+      "sha256": "c952daa9ac6e740d58a402f43659b5d4156d208f09e487348df90d93840cd555",
+      "bytes": 13580,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/SizedImage.qml",
+      "path": "omarchy-source/shell/Ui/SizedImage.qml",
+      "sha256": "e7c2a140de06e5aa4a3e7bbf6588428ed3f687b257efa6dded6a63e2c384e0f8",
+      "bytes": 6032,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/SpeedTestOverlay.qml",
+      "path": "omarchy-source/shell/Ui/SpeedTestOverlay.qml",
+      "sha256": "e0bd6e1307bde6e3e6d5932a488fb40e58c3197f71535f2e6a5ce0d5f4077a37",
+      "bytes": 13992,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/TextField.qml",
+      "path": "omarchy-source/shell/Ui/TextField.qml",
+      "sha256": "08c8141e74b7791060461939626f08453a28fe97eed4f4339dabde9d6a6edb3b",
+      "bytes": 2535,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/Toggle.qml",
+      "path": "omarchy-source/shell/Ui/Toggle.qml",
+      "sha256": "d3f16d42d64249363e4b80c1d7c6f3513344a8fd98d645fbe41e74dc5bf12b5f",
+      "bytes": 3770,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/ToggleSwitch.qml",
+      "path": "omarchy-source/shell/Ui/ToggleSwitch.qml",
+      "sha256": "ee2419357a064767d4b6de3b3c341f92ebfce7c8cd9b4b294eb9a6de48f6e167",
+      "bytes": 4783,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/WidgetButton.qml",
+      "path": "omarchy-source/shell/Ui/WidgetButton.qml",
+      "sha256": "d1cde5018caf76032279a44c11913c12159f7eec26604220f189d677dd5cbb91",
+      "bytes": 7765,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/Ui/qmldir",
+      "path": "omarchy-source/shell/Ui/qmldir",
+      "sha256": "182255446c5774d5a8f4772ec50ba317e6ceb0d36f3f3e81d6e68da08ee11be3",
+      "bytes": 1360,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/README.md",
+      "path": "omarchy-source/shell/plugins/README.md",
+      "sha256": "425ca1f5ebc73a76902f9936aa33aa3c969a3d101633bddb89b4542345441c0a",
+      "bytes": 8698,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/bar/Bar.qml",
+      "path": "omarchy-source/shell/plugins/bar/Bar.qml",
+      "sha256": "865998cec3114a395e130e1ff16f92486c3fad8da59400035b95c11522c2b235",
+      "bytes": 125193,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/bar/BarModel.js",
+      "path": "omarchy-source/shell/plugins/bar/BarModel.js",
+      "sha256": "9394b2ca8256518bbe04a8b11f4b740e20c2d9c0859372eda475dc33200471b8",
+      "bytes": 32906,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/bar/README.md",
+      "path": "omarchy-source/shell/plugins/bar/README.md",
+      "sha256": "c6ddb79b44a9c7cec51b39e684b0c22b72f6ad7d3faf342b36706fcaa4c9c9b9",
+      "bytes": 10983,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/bar/manifest.json",
+      "path": "omarchy-source/shell/plugins/bar/manifest.json",
+      "sha256": "cdb1e824279ff44d8e48d8aea4e17a4dd9c115d6cc8d3ddf5c964fba12b143bb",
+      "bytes": 227,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/bar/widgets/Microphone.manifest.json",
+      "path": "omarchy-source/shell/plugins/bar/widgets/Microphone.manifest.json",
+      "sha256": "58f9f212d3a840bc4ebe276076ec37ba19977f96808e8a8c2ce00aa2a35b8055",
+      "bytes": 430,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/bar/widgets/Microphone.qml",
+      "path": "omarchy-source/shell/plugins/bar/widgets/Microphone.qml",
+      "sha256": "2beeac535ef93a9680c8f6528c693c1c7b32f5aece75f06d9e86419838b363e9",
+      "bytes": 2707,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/panels/audio/Model.js",
+      "path": "omarchy-source/shell/plugins/panels/audio/Model.js",
+      "sha256": "cac32aa2c2a2449223f64bfd935be360b4f61eb8112d4f62dc21270447eaee1b",
+      "bytes": 10880,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/panels/audio/Panel.qml",
+      "path": "omarchy-source/shell/plugins/panels/audio/Panel.qml",
+      "sha256": "f75564d2a8be05a18d832be926747b298401748d6e976a0c39f9053456439d09",
+      "bytes": 48533,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/panels/audio/manifest.json",
+      "path": "omarchy-source/shell/plugins/panels/audio/manifest.json",
+      "sha256": "8322d00019751f81d80c8748be736b380d8cb375721806aa8987ee5200b6e487",
+      "bytes": 434,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/panels/clock/BarWidget.qml",
+      "path": "omarchy-source/shell/plugins/panels/clock/BarWidget.qml",
+      "sha256": "e73f7a17f74ade40711dffa8262c1773b7bf74fd65a3047011317f588af9f3f6",
+      "bytes": 7041,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/panels/clock/Model.js",
+      "path": "omarchy-source/shell/plugins/panels/clock/Model.js",
+      "sha256": "8a2645eb75b22d4ee4b278e19b5092a91638f4b3af9a704999f7cd86d7f1091e",
+      "bytes": 12519,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/panels/clock/Panel.qml",
+      "path": "omarchy-source/shell/plugins/panels/clock/Panel.qml",
+      "sha256": "9eed7b315a07c61aeb57aa9ed7ae27b126eea91ecc66af0b5f49ce792ef56b7c",
+      "bytes": 32307,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/panels/clock/WallClock.qml",
+      "path": "omarchy-source/shell/plugins/panels/clock/WallClock.qml",
+      "sha256": "369c0c5313a56b9963e6b1853ebf9294b666c3ec9aa9fa819f3becb024a5261d",
+      "bytes": 798,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/panels/clock/manifest.json",
+      "path": "omarchy-source/shell/plugins/panels/clock/manifest.json",
+      "sha256": "81d320cae7a86c14f961cf3586dbfeecbe689cd002e0a37a502a01c6da781d26",
+      "bytes": 425,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/panels/network/Model.js",
+      "path": "omarchy-source/shell/plugins/panels/network/Model.js",
+      "sha256": "1562b0752495f693ef8231148f5e6d99c375d120852e9c312a2b47067aa9a8fa",
+      "bytes": 16643,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/panels/network/Panel.qml",
+      "path": "omarchy-source/shell/plugins/panels/network/Panel.qml",
+      "sha256": "8beba301a1d87db144543ad888226099c3dd1c2999f2a52106964b5851959adb",
+      "bytes": 82979,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/panels/network/manifest.json",
+      "path": "omarchy-source/shell/plugins/panels/network/manifest.json",
+      "sha256": "cd18affe2e42fb65bf5fe624d78d843876d5bdb3e097ce954ee92dd327fe5419",
+      "bytes": 418,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/panels/wifiqr/Model.js",
+      "path": "omarchy-source/shell/plugins/panels/wifiqr/Model.js",
+      "sha256": "a5e771a51c034aaa84c46ebf3b6740eb58d5cbf0d14b3ae62dcf73a5f7bde1a1",
+      "bytes": 1196,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/panels/wifiqr/Panel.qml",
+      "path": "omarchy-source/shell/plugins/panels/wifiqr/Panel.qml",
+      "sha256": "92da41453df61c4aff27119a15959743ddcc54fe87718c5c086320de97424f7b",
+      "bytes": 12962,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/panels/wifiqr/manifest.json",
+      "path": "omarchy-source/shell/plugins/panels/wifiqr/manifest.json",
+      "sha256": "9d71877a2112500dc1bb7b834bb08f9d75204a11e734c4b46b8b0ce1997cfb78",
+      "bytes": 274,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/services/media/BarWidget.qml",
+      "path": "omarchy-source/shell/plugins/services/media/BarWidget.qml",
+      "sha256": "ce306a3b6d2308c948b0acf08fcf7fa651d69a6d8d5b672b3e004d1c165748a2",
+      "bytes": 12247,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/services/media/MediaModel.js",
+      "path": "omarchy-source/shell/plugins/services/media/MediaModel.js",
+      "sha256": "566cc2c88196fedfd7b20a28e867c68efe519a65e250e4efb9946e77134654e6",
+      "bytes": 6877,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/services/media/Service.qml",
+      "path": "omarchy-source/shell/plugins/services/media/Service.qml",
+      "sha256": "203fa954e84d356ed057abbd60c58aae238ce2d46014b5f3f1642e5869f9d16a",
+      "bytes": 16505,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/plugins/services/media/manifest.json",
+      "path": "omarchy-source/shell/plugins/services/media/manifest.json",
+      "sha256": "7d31e2e9cb8476fca4703e44b29e0e5faed4f44ed0565b58ecd7b36a78757cd0",
+      "bytes": 486,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/AppLibrary.qml",
+      "path": "omarchy-source/shell/services/AppLibrary.qml",
+      "sha256": "97bc3d6c7271f6026248fafe8e81d2e12fc345a3ba76538fa3ea501d52d3048d",
+      "bytes": 10805,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/AppSearch.js",
+      "path": "omarchy-source/shell/services/AppSearch.js",
+      "sha256": "bbc4965f7b46932bd7127b5d921b977679f2a892e6bd9672f29049d340821bd7",
+      "bytes": 3824,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/AuthServiceStore.js",
+      "path": "omarchy-source/shell/services/AuthServiceStore.js",
+      "sha256": "f47026ea2b8a0f23d5d4b3f0a9f47f60e94d7d81d2930b4486334c92575c8ccc",
+      "bytes": 1258,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/BackgroundIntro.qml",
+      "path": "omarchy-source/shell/services/BackgroundIntro.qml",
+      "sha256": "55a58a10776c88275bca78918a395777a96ad7660374db419079e6c3a7d70f0e",
+      "bytes": 10975,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/BarWidgetRegistry.qml",
+      "path": "omarchy-source/shell/services/BarWidgetRegistry.qml",
+      "sha256": "e59391d65904febf95399748c3866b6065d2cfceb9a15cc7c28a72eef6356799",
+      "bytes": 1209,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/BrightnessKeys.qml",
+      "path": "omarchy-source/shell/services/BrightnessKeys.qml",
+      "sha256": "88ebb99a78475aadde6f767970583a6935b9ce98724b1bf5ae556f9462a5d335",
+      "bytes": 3299,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/BrightnessModel.js",
+      "path": "omarchy-source/shell/services/BrightnessModel.js",
+      "sha256": "c1b36ce4cdf17d671ccac0eb70fae23af4025c4fc867879353c0275024ce087d",
+      "bytes": 436,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/PluginAppLibraryApi.qml",
+      "path": "omarchy-source/shell/services/PluginAppLibraryApi.qml",
+      "sha256": "4b1592243c63c0e589e3324f9d596378d0ab1808233dec11d4d68134f3052117",
+      "bytes": 1196,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/PluginBarStateApi.qml",
+      "path": "omarchy-source/shell/services/PluginBarStateApi.qml",
+      "sha256": "0c1266b98ed1324f104146993bace1073fdb22c53afae08d88e7d4399d50c04f",
+      "bytes": 859,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/PluginBarWidgetRegistryApi.qml",
+      "path": "omarchy-source/shell/services/PluginBarWidgetRegistryApi.qml",
+      "sha256": "7afdd10d35f373e35ccaabd5625e1c6eb606467ccc4f4454bd6432486f0b1627",
+      "bytes": 568,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/PluginFirstPartyServiceApi.qml",
+      "path": "omarchy-source/shell/services/PluginFirstPartyServiceApi.qml",
+      "sha256": "c110b1e51ebba18a0536a6135fc0382b2fb91023ac0cb51af4400a8f0827f585",
+      "bytes": 1651,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/PluginRegistry.qml",
+      "path": "omarchy-source/shell/services/PluginRegistry.qml",
+      "sha256": "3acf0f442fd8da5b9acd1eaf4cd19b7617cbe22d29bedb22e5a3bd527a8421d1",
+      "bytes": 33752,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/PluginRegistryApi.qml",
+      "path": "omarchy-source/shell/services/PluginRegistryApi.qml",
+      "sha256": "c00fec41303c4b5975a6e7fb00b78c125f5daaf0eb9eecc1dd45b4d155984e91",
+      "bytes": 904,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/PluginShellApi.qml",
+      "path": "omarchy-source/shell/services/PluginShellApi.qml",
+      "sha256": "640f250d49a20e69548e93a589e6f11840e1551e5a1af1d968fe11d6ade22558",
+      "bytes": 2230,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/shell/services/hidden-entries.sh",
+      "path": "omarchy-source/shell/services/hidden-entries.sh",
+      "sha256": "9bf0cc090fd02f0d4d88fe21280dd35bf66ca814e9650e47db1d7d006e229acd",
+      "bytes": 2050,
+      "mode": 493
+    },
+    {
+      "source": "/usr/share/omarchy/shell/shell.qml",
+      "path": "omarchy-source/shell/shell.qml",
+      "sha256": "d6d99af10ca020ca2c578bc7f67bf674d954efc206012a71af6769c662c37c37",
+      "bytes": 76200,
+      "mode": 420
+    },
+    {
+      "source": "/usr/share/omarchy/version",
+      "path": "omarchy-source/version",
+      "sha256": "9d1aaeb0c16104d678742c04d6a8700fed365e7eb65a8eaef5fb3845ddf634e3",
+      "bytes": 12,
+      "mode": 420
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=Omarchy Waybar QML Panels Daemon (Clock / Audio / Network)
+PartOf=niri.service
+After=niri.service pipewire-pulse.service NetworkManager.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/omarchy-waybar daemon
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=niri.service
