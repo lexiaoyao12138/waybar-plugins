@@ -169,8 +169,7 @@
     "on-click-middle": "$HOME/.local/bin/omarchy-waybar cmd weather-refresh",
     "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd weather-status",
     "align": 0.5,
-    "optical-align": true,
-    "optical-center": "bounds"
+    "optical-align": false
   },
   "custom/weather-temperature": {
     "exec": "$HOME/.local/bin/omarchy-waybar watch weather",

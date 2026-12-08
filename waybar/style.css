@@ -101,7 +101,7 @@ menuitem:hover { background: rgba(255,255,255,0.10); }
 .metrics-icon, .metrics-value { color: inherit; }
 #tray widget, #tray image { padding: 0; margin: 0; min-width: 0; }
 
-/* Weather uses optical-align to center its painted glyph vertically. */
+/* Weather uses ordinary label alignment with a stable font baseline. */
 #custom-weather {
   margin: 0; padding: 0; min-width: 0; min-height: 0;
   font-family: "JetBrainsMono Nerd Font Propo";
