@@ -11,7 +11,8 @@
   ],
   "modules-center": [
     "custom/clock",
-    "custom/weather"
+    "custom/weather",
+    "custom/weather-temperature"
   ],
   "modules-right": [
     "tray",
@@ -163,6 +164,18 @@
     "exec": "$HOME/.local/bin/omarchy-waybar watch weather",
     "return-type": "json",
     "format": "{}",
+    "tooltip": false,
+    "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle weather",
+    "on-click-middle": "$HOME/.local/bin/omarchy-waybar cmd weather-refresh",
+    "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd weather-status",
+    "align": 0.5,
+    "optical-align": true,
+    "optical-center": "bounds"
+  },
+  "custom/weather-temperature": {
+    "exec": "$HOME/.local/bin/omarchy-waybar watch weather",
+    "return-type": "json",
+    "format": "{alt}",
     "tooltip": false,
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle weather",
     "on-click-middle": "$HOME/.local/bin/omarchy-waybar cmd weather-refresh",

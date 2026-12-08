@@ -22,10 +22,12 @@ inline QString socketPath() {
     return QDir(runtimeDir).filePath(QStringLiteral("omarchy-waybar.sock"));
 }
 
-inline QByteArray makeBarLine(const QString &text, const QString &tooltip, const QStringList &classes) {
+inline QByteArray makeBarLine(const QString &text, const QString &tooltip, const QStringList &classes,
+                              const QString &alt = QString()) {
     QJsonObject obj;
     obj.insert(QStringLiteral("text"), text);
     obj.insert(QStringLiteral("tooltip"), tooltip);
+    if (!alt.isEmpty()) obj.insert(QStringLiteral("alt"), alt);
     QJsonArray clsArr;
     for (const QString &c : classes) {
         if (!c.isEmpty()) {

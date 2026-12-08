@@ -104,7 +104,7 @@ void WeatherBackend::publish() {
     if (!m_report) classes << QStringLiteral("unavailable");
     if (!m_error.isEmpty()) classes << QStringLiteral("stale");
     const QString tooltip = m_report ? QStringLiteral("%1 · %2 %3\n体感 %4 · 风 %5 · 湿度 %6\n%7").arg(location(), description(), temperature(), feelsLike(), wind(), humidity(), status()) : status();
-    const auto line = Ipc::makeBarLine(icon(), tooltip, classes);
+    const auto line = Ipc::makeBarLine(icon(), tooltip, classes, temperature());
     if (line != m_barLine) { m_barLine = line; emit barLineChanged(line); }
 }
 

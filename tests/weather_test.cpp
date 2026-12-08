@@ -118,6 +118,7 @@ private slots:
         QVERIFY(backend.autoLocation());
         const auto line = QJsonDocument::fromJson(backend.currentBarLine()).object();
         QCOMPARE(line.value(QStringLiteral("text")).toString(), backend.icon());
+        QCOMPARE(line.value(QStringLiteral("alt")).toString(), QStringLiteral("12°C"));
         QVERIFY(line.value(QStringLiteral("tooltip")).toString().contains(QStringLiteral("12°C")));
         QCOMPARE(network.requests.size(), 2);
     }
@@ -162,6 +163,7 @@ private slots:
         QCOMPARE(QJsonDocument::fromJson(state.readAll()).object().value(QStringLiteral("name")).toString(), QStringLiteral("北京"));
         backend.toggleUnit();
         QCOMPARE(backend.temperature(), QStringLiteral("54°F"));
+        QCOMPARE(QJsonDocument::fromJson(backend.currentBarLine()).object().value(QStringLiteral("alt")).toString(), QStringLiteral("54°F"));
         FakeNetwork restoredNetwork;
         WeatherBackend restored(nullptr, &restoredNetwork);
         QTRY_VERIFY_WITH_TIMEOUT(restored.hasWeather(), 1000);

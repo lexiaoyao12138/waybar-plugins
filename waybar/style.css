@@ -109,3 +109,12 @@ menuitem:hover { background: rgba(255,255,255,0.10); }
 }
 #custom-weather:hover { color: #ffffff; }
 #custom-weather.unavailable, #custom-weather.stale { color: #9195a1; }
+
+#custom-weather-temperature {
+  margin: 0; padding: 0; min-width: 0; min-height: 0;
+  font-family: "SF Pro Display", "Noto Sans CJK SC";
+  font-size: 15px; font-weight: 600;
+  font-feature-settings: "tnum";
+}
+#custom-weather-temperature:hover { color: #ffffff; }
+#custom-weather-temperature.unavailable, #custom-weather-temperature.stale { color: #9195a1; }
