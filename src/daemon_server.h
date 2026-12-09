@@ -15,6 +15,7 @@ class CodexBackend;
 class NetworkBackend;
 class ShellBridge;
 class WeatherBackend;
+class QuotaPopup;
 
 class DaemonServer : public QObject {
     Q_OBJECT
@@ -26,6 +27,7 @@ public:
                  WeatherBackend *weather,
                  CodexBackend *codex,
                  AntigravityBackend *antigravity,
+                 QuotaPopup *quotaPopup,
                  QQuickWindow *window,
                  QObject *parent = nullptr);
 
@@ -42,6 +44,7 @@ private slots:
 
 private:
     void setupLayerShell();
+    void updatePanelGeometry();
     void handleMessage(QLocalSocket *sock, const QByteArray &line);
     void handleCommand(const QString &action, const QString &arg);
 
@@ -51,6 +54,7 @@ private:
     WeatherBackend *m_weather = nullptr;
     CodexBackend *m_codex = nullptr;
     AntigravityBackend *m_antigravity = nullptr;
+    QuotaPopup *m_quotaPopup = nullptr;
     QQuickWindow *m_window = nullptr;
 
     QLocalServer m_server;

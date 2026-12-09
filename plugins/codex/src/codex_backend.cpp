@@ -135,6 +135,7 @@ void CodexBackend::publish() {
     const QString text = m_quota.text.isEmpty() ? QStringLiteral("Codex --") : m_quota.text;
     QJsonObject output = QJsonDocument::fromJson(Ipc::makeBarLine(text, tooltip.trimmed().toHtmlEscaped(), classes)).object();
     output.insert("fiveHourRemaining", m_quota.fiveHourRemaining);
+    output.insert("details", tooltip.trimmed());
     output.insert("weeklyRemaining", m_quota.weeklyRemaining);
     const QByteArray line = QJsonDocument(output).toJson(QJsonDocument::Compact) + '\n';
     if (line != m_barLine) {

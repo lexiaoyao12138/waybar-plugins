@@ -8,6 +8,13 @@ QtObject {
   property int cornerRadius: 0
   // Logical pixels, shared by all outer panel windows; matches local niri.
   readonly property int windowCornerRadius: 18
+  // Match the focused desktop window shadow in the local niri theme.
+  readonly property int popupShadowSoftness: 28
+  readonly property int popupShadowOffsetY: 12
+  readonly property color popupShadowColor: "#c2000000"
+  readonly property int popupShadowExtent: Math.ceil(popupShadowSoftness * 1.5)
+  readonly property int popupShadowTop: popupShadowExtent - popupShadowOffsetY
+  readonly property int popupShadowBottom: popupShadowExtent + popupShadowOffsetY
   property int gapsOut: 8
   property var styleOverrides: ({})
 

@@ -6,11 +6,13 @@
 #include "network_backend.h"
 #include "shell_bridge.h"
 #include "weather_backend.h"
+#include "quota_popup.h"
 
 #include <LayerShellQt/Window>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMargins>
+#include <QRegion>
 
 DaemonServer::DaemonServer(ShellBridge *bridge,
                            AudioBackend *audio,
@@ -18,6 +20,7 @@ DaemonServer::DaemonServer(ShellBridge *bridge,
                            WeatherBackend *weather,
                            CodexBackend *codex,
                            AntigravityBackend *antigravity,
+                           QuotaPopup *quotaPopup,
                            QQuickWindow *window,
                            QObject *parent)
     : QObject(parent)
@@ -27,6 +30,7 @@ DaemonServer::DaemonServer(ShellBridge *bridge,
     , m_weather(weather)
     , m_codex(codex)
     , m_antigravity(antigravity)
+    , m_quotaPopup(quotaPopup)
     , m_window(window) {
     setupLayerShell();
 
@@ -39,13 +43,9 @@ DaemonServer::DaemonServer(ShellBridge *bridge,
     connect(&m_hideTimer, &QTimer::timeout, this, &DaemonServer::onHideTimeout);
 
     connect(m_bridge, &ShellBridge::activePanelChanged, this, &DaemonServer::onActivePanelChanged);
-    connect(m_bridge, &ShellBridge::barHeightChanged, this, [this]() {
-        if (m_window) {
-            if (auto *ls = LayerShellQt::Window::get(m_window)) {
-                ls->setMargins(QMargins(0, m_bridge->barHeight(), 0, 0));
-            }
-        }
-    });
+    connect(m_bridge, &ShellBridge::barHeightChanged, this, &DaemonServer::updatePanelGeometry);
+    connect(m_window, &QWindow::widthChanged, this, &DaemonServer::updatePanelGeometry);
+    connect(m_window, &QWindow::heightChanged, this, &DaemonServer::updatePanelGeometry);
 
     connect(m_bridge, &ShellBridge::clockBarLineChanged, this, [this](const QByteArray &line) {
         broadcastModule(QStringLiteral("clock"), line);
@@ -80,10 +80,18 @@ void DaemonServer::setupLayerShell() {
         LayerShellQt::Window::AnchorLeft |
         LayerShellQt::Window::AnchorRight));
     ls->setExclusiveZone(-1);
-    ls->setMargins(QMargins(0, m_bridge->barHeight(), 0, 0));
+    updatePanelGeometry();
     ls->setWantsToBeOnActiveScreen(true);
     ls->setActivateOnShow(true);
     ls->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+}
+
+void DaemonServer::updatePanelGeometry() {
+    if (!m_window) return;
+    const int top = m_window->property("panelTopPadding").toInt();
+    if (auto *layer = LayerShellQt::Window::get(m_window))
+        layer->setMargins(QMargins(0, qMax(0, m_bridge->barHeight() - top), 0, 0));
+    m_window->setMask(QRegion(0, top, m_window->width(), qMax(0, m_window->height() - top)));
 }
 
 bool DaemonServer::start() {
@@ -166,7 +174,11 @@ void DaemonServer::handleMessage(QLocalSocket *sock, const QByteArray &line) {
 }
 
 void DaemonServer::handleCommand(const QString &action, const QString &arg) {
-    if (action == QStringLiteral("toggle")) {
+    if (action == QStringLiteral("quota-enter")) {
+        m_quotaPopup->enter(arg);
+    } else if (action == QStringLiteral("quota-leave")) {
+        m_quotaPopup->leave(arg);
+    } else if (action == QStringLiteral("toggle")) {
         m_bridge->togglePanel(arg);
     } else if (action == QStringLiteral("open")) {
         m_bridge->openPanel(arg);

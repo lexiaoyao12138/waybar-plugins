@@ -13,6 +13,9 @@ Window {
   visible: false
   color: "transparent"
   flags: Qt.FramelessWindowHint
+  readonly property int panelTopPadding: Math.min(ShellBridge.barHeight, Style.popupShadowTop)
+
+  QuotaPopup {}
 
   QtObject {
     id: barThemeProxy
@@ -28,6 +31,7 @@ Window {
 
   Item {
     anchors.fill: parent
+    anchors.topMargin: overlayWindow.panelTopPadding
 
     ClockPanelNs.Panel {
       id: clockPanel

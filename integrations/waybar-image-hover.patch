@@ -1,0 +1,24 @@
+--- a/src/modules/image.cpp
++++ b/src/modules/image.cpp
+@@ -19,6 +19,20 @@
+ waybar::modules::Image::Image(const std::string& id, const Json::Value& config)
+     : AModule(config, "image", id) {
+   strategy_ = getStrategy(id, config, MODULE_CLASS, event_box_, tooltipEnabled());
++
++  // Optional hover commands for an external popup; never block GTK's event loop.
++  event_box_.add_events(Gdk::ENTER_NOTIFY_MASK | Gdk::LEAVE_NOTIFY_MASK);
++  const auto connect_hover = [this](const char* key, auto signal) {
++    if (!config_[key].isString() || config_[key].asString().empty()) return;
++    const auto command = config_[key].asString();
++    signal.connect([command](GdkEventCrossing* event) {
++      if (event->detail != GDK_NOTIFY_INFERIOR && event->mode == GDK_CROSSING_NORMAL)
++        util::command::forkExec(command);
++      return false;
++    });
++  };
++  connect_hover("on-mouse-enter", event_box_.signal_enter_notify_event());
++  connect_hover("on-mouse-leave", event_box_.signal_leave_notify_event());
+-
++
+   const auto once = std::chrono::milliseconds::max();
+   if (!config_.isMember("interval") || config_["interval"].isNull() ||

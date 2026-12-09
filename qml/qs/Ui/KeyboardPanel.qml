@@ -160,6 +160,22 @@ Item {
     onPressed: root.close()
   }
 
+  PopupShadow {
+    x: card.x
+    y: card.y
+    width: card.width
+    height: card.height
+    opacity: card.opacity
+    visible: root.visible
+    radius: card.radius
+    transform: Scale {
+      origin.x: root.growOrigin.x
+      origin.y: root.growOrigin.y
+      xScale: 0.97 + 0.03 * card.shown
+      yScale: 0.97 + 0.03 * card.shown
+    }
+  }
+
   BorderSurface {
     id: card
     x: root.morphed(root.morphFrom.x, root.cardOrigin.x)

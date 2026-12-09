@@ -1,6 +1,7 @@
 #include "audio_backend.h"
 #include "antigravity_backend.h"
 #include "quota_gauge.h"
+#include "quota_popup.h"
 #include "codex_backend.h"
 #include "codex_image.h"
 #include "daemon_server.h"
@@ -173,6 +174,7 @@ int runDaemonMode(int argc, char **argv) {
     WeatherBackend weather;
     CodexBackend codex;
     AntigravityBackend antigravity;
+    QuotaPopup quotaPopup(&bridge, &codex, &antigravity);
 
     const QString dataDir = ShellBridge::resolveDataDir();
     const QString qmlRoot = dataDir + QStringLiteral("/qml");
@@ -183,6 +185,7 @@ int runDaemonMode(int argc, char **argv) {
     engine.rootContext()->setContextProperty(QStringLiteral("AudioBackend"), &audio);
     engine.rootContext()->setContextProperty(QStringLiteral("NetworkBackend"), &network);
     engine.rootContext()->setContextProperty(QStringLiteral("WeatherBackend"), &weather);
+    engine.rootContext()->setContextProperty(QStringLiteral("QuotaPopupController"), &quotaPopup);
 
     const QUrl mainUrl = QUrl::fromLocalFile(qmlRoot + QStringLiteral("/Main.qml"));
     engine.load(mainUrl);
@@ -197,7 +200,13 @@ int runDaemonMode(int argc, char **argv) {
         return 1;
     }
 
-    DaemonServer server(&bridge, &audio, &network, &weather, &codex, &antigravity, window);
+    auto *quotaWindow = window->findChild<QQuickWindow *>(QStringLiteral("quotaPopupWindow"));
+    if (!quotaWindow) {
+        std::fprintf(stderr, "Quota popup window was not loaded.\n");
+        return 1;
+    }
+    quotaPopup.setWindow(quotaWindow);
+    DaemonServer server(&bridge, &audio, &network, &weather, &codex, &antigravity, &quotaPopup, window);
     if (!server.start()) {
         std::fprintf(stderr, "Failed to listen on %s\n", qPrintable(Ipc::socketPath()));
         return 1;

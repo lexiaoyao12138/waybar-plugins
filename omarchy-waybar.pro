@@ -15,11 +15,13 @@ LIBS += -lLayerShellQtInterface
 SOURCES += \
     src/main.cpp \
     src/shell_bridge.cpp \
+    src/quota_popup.cpp \
     src/daemon_server.cpp
 
 HEADERS += \
     src/ipc_common.h \
     src/shell_bridge.h \
+    src/quota_popup.h \
     src/daemon_server.h
 
 include(plugins/clock/clock.pri)

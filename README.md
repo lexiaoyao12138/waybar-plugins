@@ -62,6 +62,15 @@ API Key 登录或第三方提供商未必能返回 ChatGPT 套餐额度；这些
 Waybar 配置使用 `image#codex`，OpenAI 字体图标绘制在仪表盘中央。
 `omarchy-waybar codex-image` 从守护进程读取已有快照，在用户缓存目录原子更新 SVG，
 返回图片路径和悬停详情。Waybar 每 2 秒重载图片，不会额外查询远端接口。
+额度详情由独立的 Qt Quick layer-shell 悬浮窗显示，与日历、网络、音频面板共用
+`BorderSurface`、18px 连续曲率圆角、主题背景和边框。悬停 220ms 后显示，移开
+180ms 后关闭；鼠标可以移入弹窗查看长内容或点击刷新，不抢键盘焦点。
+原生 GTK Tooltip 在这两个额度模块上关闭。
+所有 Qt Quick 弹窗还共用桌面聚焦窗口的阴影参数：黑色 `#000000c2`（RGBA）、
+柔化 28px、向下偏移 12px、无扩展。阴影沿连续曲率轮廓绘制，内部挖空以保持
+面板原有透明度。额度窗口的阴影留白不拦截鼠标，面板位置保持原样。
+仅部署阴影更新可运行 `python3 scripts/deploy_popup_shadows.py`；它会备份更新文件，
+只重启弹窗守护进程，并输出回退命令。
 额度窗口按服务端 `windowDurationMins` 匹配 300 和 10080，不把其他窗口误标为 5 小时或 7 天。
 执行根目录 `./install.sh` 部署更新。
 
@@ -95,6 +104,19 @@ App Server 在本机 CLI 帮助中仍标记 experimental，升级 CLI 后应检�
 命令：`omarchy-waybar antigravity-image gemini`、`antigravity-image claude`、
 `cmd antigravity-refresh`、`watch antigravity-gemini`、`watch antigravity-claude`。
 安装依旧使用 `./install.sh`。
+
+额度悬浮窗需要本机 Waybar 图片模块的 `on-mouse-enter` / `on-mouse-leave` 扩展，
+补丁位于 `integrations/waybar-image-hover.patch`。首次部署使用
+`python3 scripts/deploy_quota_popup.py`，它会给相邻的 `waybar-lexiaoyao/upstream`
+应用补丁、编译两个程序、备份并更新安装文件及额度模块配置，然后重启服务。
+部署脚本输出备份目录和回退命令；其他模块配置与 CSS 保持原样。
+
+悬浮窗行为和离屏渲染检查：
+
+```bash
+mkdir -p build/tests/quota-popup
+(cd build/tests/quota-popup && qmake6 ../../../tests/quota_popup_test.pro && make -j4 && QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ./quota-popup-test)
+```
 
 ```bash
 mkdir -p build/tests/antigravity

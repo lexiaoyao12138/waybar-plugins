@@ -120,6 +120,7 @@ void AntigravityBackend::publish() {
         tooltip += QStringLiteral("\n每 5 分钟刷新 · 点击立即刷新");
         QJsonObject output = QJsonDocument::fromJson(Ipc::makeBarLine(quota.title, tooltip.toHtmlEscaped(), classes)).object();
         output.insert("fiveHourRemaining", quota.fiveHourRemaining);
+        output.insert("details", tooltip.trimmed());
         output.insert("weeklyRemaining", quota.weeklyRemaining);
         const QByteArray line = QJsonDocument(output).toJson(QJsonDocument::Compact) + '\n';
         if (line != m_lines.value(it.key())) {

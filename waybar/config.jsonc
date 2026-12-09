@@ -189,14 +189,18 @@
     "exec": "$HOME/.local/bin/omarchy-waybar codex-image",
     "size": 24,
     "interval": 2,
-    "tooltip": true,
+    "tooltip": false,
+    "on-mouse-enter": "$HOME/.local/bin/omarchy-waybar cmd quota-enter codex",
+    "on-mouse-leave": "$HOME/.local/bin/omarchy-waybar cmd quota-leave codex",
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd codex-refresh"
   },
   "image#antigravity-gemini": {
     "exec": "$HOME/.local/bin/omarchy-waybar antigravity-image gemini",
     "size": 24,
     "interval": 2,
-    "tooltip": true,
+    "tooltip": false,
+    "on-mouse-enter": "$HOME/.local/bin/omarchy-waybar cmd quota-enter antigravity-gemini",
+    "on-mouse-leave": "$HOME/.local/bin/omarchy-waybar cmd quota-leave antigravity-gemini",
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd antigravity-refresh"
   }
 }
