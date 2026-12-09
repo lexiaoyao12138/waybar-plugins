@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the shared quota popup and the local Waybar image hover integration."""
+"""Install quota rings and click-to-toggle popups with a backup."""
 from pathlib import Path
 import datetime
 import json
@@ -11,7 +11,6 @@ import time
 
 ROOT = Path(__file__).resolve().parent.parent
 USER_DIR = Path.home()
-WAYBAR = ROOT.parent / "waybar-lexiaoyao"
 STATE = USER_DIR / ".local/state/omarchy-waybar/quota-popup"
 SERVICES = ("omarchy-waybar.service", "omarchy-waybar-niri.service")
 
@@ -47,25 +46,28 @@ def restore(backup):
 def deploy():
     for service in SERVICES:
         ctl("is-active", service)
-    patch = ROOT / "integrations/waybar-image-hover.patch"
-    applied = subprocess.run(["git", "apply", "--reverse", "--check", str(patch)],
-                             cwd=WAYBAR / "upstream", capture_output=True).returncode == 0
-    if not applied:
-        run(["git", "apply", "--check", str(patch)], cwd=WAYBAR / "upstream")
     # Parse before changing any files; preserve all unrelated module settings.
     config_path = USER_DIR / ".config/waybar/config.jsonc"
     config = json.loads(config_path.read_text())
     desired = json.loads((ROOT / "waybar/config.jsonc").read_text())
     for module in ("image#codex", "image#antigravity-gemini"):
-        for key in ("tooltip", "on-mouse-enter", "on-mouse-leave"):
+        for key in ("tooltip", "on-click", "on-click-middle"):
             config[module][key] = desired[module][key]
+        for key in ("on-mouse-enter", "on-mouse-leave"):
+            config[module].pop(key, None)
+    module = "image#antigravity-claude"
+    if module in config:
+        config[module]["tooltip"] = False
+        config[module]["on-click"] = "$HOME/.local/bin/omarchy-waybar cmd quota-toggle antigravity-claude"
+        config[module]["on-click-middle"] = "$HOME/.local/bin/omarchy-waybar cmd antigravity-refresh"
+        for key in ("on-mouse-enter", "on-mouse-leave"):
+            config[module].pop(key, None)
 
     backup = STATE / datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     backup.mkdir(parents=True)
     share = USER_DIR / ".local/share/omarchy-waybar"
     mappings = [
         (ROOT / "build/omarchy-waybar", USER_DIR / ".local/bin/omarchy-waybar"),
-        (WAYBAR / "build/waybar", USER_DIR / ".local/bin/waybar-lexiaoyao"),
         (ROOT / "qml/Main.qml", share / "qml/Main.qml"),
         (ROOT / "qml/QuotaPopup.qml", share / "qml/QuotaPopup.qml"),
         (ROOT / "qml/qs/Commons/Style.qml", share / "qml/qs/Commons/Style.qml"),
@@ -74,7 +76,7 @@ def deploy():
         (ROOT / "qml/qs/Ui/PopupShadow.qml", share / "qml/qs/Ui/PopupShadow.qml"),
     ]
     targets = [destination for _, destination in mappings]
-    targets += [config_path, WAYBAR / "upstream/src/modules/image.cpp"]
+    targets += [config_path]
     entries = []
     for index, path in enumerate(targets):
         entry = {"path": str(path), "backup": f"file-{index}", "existed": path.exists()}
@@ -83,10 +85,6 @@ def deploy():
         entries.append(entry)
     (backup / "files.json").write_text(json.dumps(entries, indent=2) + "\n")
     try:
-        if not applied:
-            run(["git", "apply", str(patch)], cwd=WAYBAR / "upstream")
-        print("Building Waybar hover integration...", flush=True)
-        run(["ninja", "-C", "build", "-j4"], cwd=WAYBAR)
         run(["qmake6", "omarchy-waybar.pro"], cwd=ROOT)
         run(["make", "-j4"], cwd=ROOT)
         for source, destination in mappings:
@@ -97,13 +95,13 @@ def deploy():
         for service in SERVICES:
             ctl("restart", service)
         time.sleep(2)
-        for service, binary in zip(SERVICES, (mappings[0][1], mappings[1][1])):
+        for service, binary in zip(SERVICES, (mappings[0][1], USER_DIR / ".local/bin/waybar-lexiaoyao")):
             ctl("is-active", service)
             pid = ctl("show", service, "--property=MainPID", "--value").stdout.strip()
             if not pid or Path("/proc", pid, "exe").resolve() != binary:
                 raise RuntimeError(f"{service} is not running the installed binary")
         (STATE / "latest").write_text(str(backup) + "\n")
-        print("Installed shared quota popups. Backup:", backup, flush=True)
+        print("Installed five-hour quota rings and click popups. Backup:", backup, flush=True)
         print("Rollback: python3", Path(__file__).resolve(), "rollback", backup, flush=True)
     except BaseException:
         restore(backup)

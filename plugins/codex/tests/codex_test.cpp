@@ -20,6 +20,10 @@ private slots:
         QCOMPARE(quota.text, QStringLiteral("Codex 96% · 40%"));
         QCOMPARE(quota.fiveHourRemaining, 96.0);
         QCOMPARE(quota.weeklyRemaining, 40.0);
+        QCOMPARE(quota.windows.size(), 3);
+        QCOMPARE(quota.windows[0].toObject().value("resetsAt").toInteger(), qint64(1796728087));
+        QCOMPARE(quota.windows[1].toObject().value("minutes").toInt(), 10080);
+        QCOMPARE(quota.windows[1].toObject().value("resetsAt").toInteger(), qint64(0));
         QVERIFY(quota.tooltip.contains(QStringLiteral("5 小时")));
         QVERIFY(quota.tooltip.contains(QStringLiteral("7 天")));
         QVERIFY(quota.tooltip.contains(QStringLiteral("plus")));
@@ -36,6 +40,7 @@ private slots:
         const auto credits = Codex::parseQuota(parse(R"({"rateLimits":{"credits":{"hasCredits":true,"balance":"12.5"}}})"));
         QVERIFY(credits.available);
         QVERIFY(credits.tooltip.contains(QStringLiteral("12.5")));
+        QVERIFY(credits.notes.contains(QStringLiteral("12.5")));
         QCOMPARE(credits.text, QStringLiteral("Codex 积分"));
         const auto exhausted = Codex::parseQuota(parse(R"({"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":300}}})"));
         QCOMPARE(exhausted.text, QStringLiteral("Codex 0%"));
@@ -48,17 +53,21 @@ private slots:
         QCOMPARE(reversed.weeklyRemaining, 30.0);
         const auto otherWindow = Codex::parseQuota(parse(R"({"rateLimits":{"primary":{"usedPercent":10,"windowDurationMins":60}}})"));
         QCOMPARE(otherWindow.fiveHourRemaining, -1.0);
-        const QString half = Codex::gaugeSvg(50, 50);
-        QVERIFY(half.contains("0 0 0 12.0000 1.9000' stroke='#a5b4df'"));
-        QVERIFY(half.contains("0 0 1 12.0000 22.1000' stroke='#8dbfb2'"));
-        const QString full = Codex::gaugeSvg(100, 100);
-        QVERIFY(full.contains("0 0 0 1.9753 10.7691' stroke='#a5b4df'"));
-        QVERIFY(full.contains("0 0 1 1.9753 13.2309' stroke='#8dbfb2'"));
-        const QString empty = Codex::gaugeSvg(0, 0);
+        const QString half = Codex::gaugeSvg(50);
+        QVERIFY(half.contains("stroke-dasharray='31.7301 63.4602'"));
+        QVERIFY(half.contains("transform='rotate(-90 12 12)'"));
+        QVERIFY(!half.contains("#8dbfb2"));
+        const QString full = Codex::gaugeSvg(100);
+        QVERIFY(full.contains("stroke='#a5b4df'"));
+        QVERIFY(!full.contains("stroke-dasharray"));
+        const QString empty = Codex::gaugeSvg(0);
         QVERIFY(!empty.contains("stroke='#a5b4df'"));
-        QVERIFY(!empty.contains("stroke='#8dbfb2'"));
-        QVERIFY(Codex::gaugeSvg(-1, -1).contains("stroke-dasharray"));
-        QVERIFY(Codex::gaugeSvg(50, 50, true).contains("opacity='0.45'"));
+        QVERIFY(!empty.contains("stroke-dasharray"));
+        QVERIFY(Codex::gaugeSvg(-1).contains("stroke-dasharray='0.5 3'"));
+        QVERIFY(Codex::gaugeSvg(50, true).contains("opacity='0.45'"));
+        const auto weeklyOnly = Codex::parseQuota(parse(R"({"rateLimits":{"secondary":{"usedPercent":10,"windowDurationMins":10080}}})"));
+        QCOMPARE(Codex::gaugeSvg(weeklyOnly.fiveHourRemaining), Codex::gaugeSvg(-1));
+        QCOMPARE(Codex::gaugeSvg(reversed.fiveHourRemaining), Codex::gaugeSvg(90));
     }
     void protocolAndFailurePreservesLastReport() {
         QTemporaryDir dir;

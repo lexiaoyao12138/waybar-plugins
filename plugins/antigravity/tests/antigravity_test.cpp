@@ -32,6 +32,12 @@ private slots:
         QCOMPARE(quotas->value("claude").fiveHourRemaining, 100.0);
         QCOMPARE(quotas->value("claude").weeklyRemaining, 0.0);
         QVERIFY(gemini.tooltip.contains(QStringLiteral("重置")));
+        QCOMPARE(gemini.windows.size(), 2);
+        QCOMPARE(gemini.windows[0].toObject().value("minutes").toInt(), 300);
+        QCOMPARE(gemini.windows[1].toObject().value("minutes").toInt(), 10080);
+        QCOMPARE(gemini.windows[1].toObject().value("resetsAt").toInteger(),
+            QDateTime::fromString("2026-12-14T06:10:56Z", Qt::ISODate).toSecsSinceEpoch());
+        QCOMPARE(quotas->value("claude").windows[0].toObject().value("resetsAt").toInteger(), qint64(0));
         QVERIFY(!quotas->value("claude").tooltip.contains("1970"));
         QVERIFY(gemini.tooltip.indexOf(QStringLiteral("5 小时")) < gemini.tooltip.indexOf(QStringLiteral("7 天")));
     }
@@ -51,8 +57,8 @@ private slots:
         QVERIFY(!Antigravity::parseReport(object(R"({"status":"SUCCESS","command":{"name":"usage","data":{}}})")));
     }
     void sharedGauge() {
-        const auto google = QuotaGauge::svg(80, 40, false, QString(QChar(0xf1a0)));
-        const auto openai = QuotaGauge::svg(80, 40, false, QString(QChar(0xec81)));
+        const auto google = QuotaGauge::svg(80, false, QString(QChar(0xf1a0)));
+        const auto openai = QuotaGauge::svg(80, false, QString(QChar(0xec81)));
         QString expected = openai;
         expected.replace(QChar(0xec81), QChar(0xf1a0));
         QCOMPARE(google, expected);

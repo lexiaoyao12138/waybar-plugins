@@ -28,6 +28,7 @@ Codex::Quota Codex::parseQuota(const QJsonObject &result) {
     }
 
     QStringList details;
+    QStringList notes;
     QStringList percentages;
     bool selectedCredits = false;
     double minimum = 100;
@@ -47,6 +48,10 @@ Codex::Quota Codex::parseQuota(const QJsonObject &result) {
             const QString percent = QString::number(remaining, 'f', remaining == std::floor(remaining) ? 0 : 1) + '%';
             QString line = QStringLiteral("%1：剩余 %2").arg(windowName(window.value("windowDurationMins").toInt()), percent);
             const auto reset = window.value("resetsAt");
+            quota.windows.append(QJsonObject{{"group", heading},
+                {"label", windowName(window.value("windowDurationMins").toInt())},
+                {"minutes", window.value("windowDurationMins").toInt()},
+                {"remaining", remaining}, {"resetsAt", reset.toInteger() > 0 ? reset.toInteger() : 0}});
             if (reset.isDouble() && reset.toDouble() > 0) {
                 line += QStringLiteral("，重置 %1").arg(QDateTime::fromSecsSinceEpoch(reset.toInteger()).toLocalTime().toString("MM-dd HH:mm"));
             }
@@ -64,15 +69,21 @@ Codex::Quota Codex::parseQuota(const QJsonObject &result) {
         if (credits.value("hasCredits").toBool() || credits.value("unlimited").toBool()) {
             quota.available = true;
             if (it.key() == selected) selectedCredits = true;
-            if (credits.value("unlimited").toBool()) details << QStringLiteral("积分：不限量");
+            if (credits.value("unlimited").toBool()) {
+                details << QStringLiteral("积分：不限量");
+                notes << heading + QStringLiteral(" · 积分：不限量");
+            }
             else {
                 const auto balance = credits.value("balance");
                 const QString value = balance.isString() ? balance.toString() : balance.isDouble() ? QString::number(balance.toDouble()) : QStringLiteral("未知");
                 details << QStringLiteral("积分余额：%1").arg(value);
+                notes << QStringLiteral("%1 · 积分余额：%2").arg(heading, value);
             }
         }
-        if (!bucket.value("rateLimitReachedType").isNull() && !bucket.value("rateLimitReachedType").isUndefined())
+        if (!bucket.value("rateLimitReachedType").isNull() && !bucket.value("rateLimitReachedType").isUndefined()) {
             details << QStringLiteral("已达到服务端用量限制");
+            notes << heading + QStringLiteral(" · 已达到服务端用量限制");
+        }
         details << QString();
     }
     quota.text = percentages.isEmpty() ? QStringLiteral("Codex --") : QStringLiteral("Codex %1").arg(percentages.join(QStringLiteral(" · ")));
@@ -83,9 +94,10 @@ Codex::Quota Codex::parseQuota(const QJsonObject &result) {
         else if (minimum <= 25) quota.classes << QStringLiteral("warning");
     }
     if (!quota.available) quota.tooltip = QStringLiteral("账户未返回可用的套餐额度窗口。请确认 Codex 已使用 ChatGPT 账户登录。\nAPI Key 用量不能作为套餐剩余额度。" );
+    quota.notes = quota.available ? notes.join('\n') : quota.tooltip;
     return quota;
 }
 
-QString Codex::gaugeSvg(double fiveHourRemaining, double weeklyRemaining, bool stale) {
-    return QuotaGauge::svg(fiveHourRemaining, weeklyRemaining, stale, QString(QChar(0xec81)));
+QString Codex::gaugeSvg(double fiveHourRemaining, bool stale) {
+    return QuotaGauge::svg(fiveHourRemaining, stale, QString(QChar(0xec81)));
 }

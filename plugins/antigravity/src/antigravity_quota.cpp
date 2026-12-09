@@ -4,8 +4,8 @@
 #include <cmath>
 
 QMap<QString, Antigravity::Quota> Antigravity::emptyQuotas() {
-    return {{QStringLiteral("gemini"), {QStringLiteral("Antigravity · Gemini"), QString(), -1, -1}},
-            {QStringLiteral("claude"), {QStringLiteral("Antigravity · Claude / GPT"), QString(), -1, -1}}};
+    return {{QStringLiteral("gemini"), {QStringLiteral("Antigravity · Gemini"), QString(), -1, -1, {}}},
+            {QStringLiteral("claude"), {QStringLiteral("Antigravity · Claude / GPT"), QString(), -1, -1, {}}}};
 }
 
 std::optional<QMap<QString, Antigravity::Quota>> Antigravity::parseReport(const QJsonObject &report) {
@@ -15,6 +15,7 @@ std::optional<QMap<QString, Antigravity::Quota>> Antigravity::parseReport(const 
         command.value("name").toString() != QStringLiteral("usage") || !groups.isArray()) return std::nullopt;
     auto quotas = emptyQuotas();
     QMap<QString, QMap<bool, QString>> details;
+    QMap<QString, QMap<bool, QJsonObject>> windows;
     for (const auto &groupValue : groups.toArray()) {
         for (const auto &bucketValue : groupValue.toObject().value("buckets").toArray()) {
             const QJsonObject bucket = bucketValue.toObject();
@@ -40,13 +41,19 @@ std::optional<QMap<QString, Antigravity::Quota>> Antigravity::parseReport(const 
                 .arg(weekly ? QStringLiteral("7 天") : QStringLiteral("5 小时"))
                 .arg(percent, 0, 'f', 2);
             const QDateTime reset = QDateTime::fromString(bucket.value("reset_time").toString(), Qt::ISODate);
+            windows[family][weekly] = QJsonObject{{"group", QString()},
+                {"label", weekly ? QStringLiteral("周额度") : QStringLiteral("5 小时")},
+                {"minutes", weekly ? 10080 : 300}, {"remaining", percent},
+                {"resetsAt", reset.isValid() && reset.toSecsSinceEpoch() > 0 ? reset.toSecsSinceEpoch() : 0}};
             // The CLI uses epoch zero for windows which have not started yet.
             if (reset.isValid() && reset.toSecsSinceEpoch() > 0)
                 line += QStringLiteral("，重置 %1").arg(reset.toLocalTime().toString("MM-dd HH:mm"));
             details[family][weekly] = line;
         }
     }
-    for (auto it = quotas.begin(); it != quotas.end(); ++it)
+    for (auto it = quotas.begin(); it != quotas.end(); ++it) {
         it->tooltip = details.value(it.key()).values().join('\n');
+        for (const auto &window : windows.value(it.key())) it->windows.append(window);
+    }
     return quotas;
 }

@@ -10,7 +10,7 @@ plugins/
 ├── audio/       # 音频：src/、qml/、audio.pri
 ├── network/     # 网络：src/、qml/、network.pri
 ├── weather/     # 天气：src/、qml/、tests/、weather.pri
-├── codex/       # Codex 套餐额度：src/、tests/、codex.pri（状态栏与悬停详情）
+├── codex/       # Codex 套餐额度：src/、tests/、codex.pri（状态栏与点击详情）
 └── antigravity/ # agy 套餐额度：src/、tests/、antigravity.pri
 src/             # 公共宿主、ShellBridge、守护进程、IPC 与共用额度圆环绘制
 qml/
@@ -45,13 +45,14 @@ ChatGPT 登录账户的套餐额度。使用 JSON-RPC over stdio，依次发送 
 `initialized`、`account/rateLimits/read`，查询完成后关闭子进程。
 插件不发起模型对话，也不自行读取或保存登录令牌。
 
-- 时间左侧显示 Nerd Font OpenAI 图标（`nf-cod-openai`，`U+EC81`），居中嵌入 24px 双色圆环。
-- 上半圈蓝紫色显示 5 小时剩余额度，下半圈青绿色显示 7 天剩余额度，各半圈独立表示 0–100%。
-- 额度减少时，上下两段都向右侧收缩；使用 1.9px 细圆环、圆头端点和两侧间隙，中央图标缩为 10.5px。
-- 悬停显示各窗口的实际长度、套餐、重置时间（本地时区）及接口提供的积分余额。
-- 每 5 分钟刷新；左键立即刷新。
-- 缺失窗口显示灰色虚线半圈；失败时保留上次结果并降低圆环透明度，悬停可查看失败提示和更新时间。
-- 优先展示 `codex` 额度桶，其他服务端返回的桶列在悬停详情中。
+- 时间左侧显示 Nerd Font OpenAI 图标（`nf-cod-openai`，`U+EC81`），居中嵌入 24px 圆环。
+- 整圈蓝紫色显示 5 小时剩余额度，从顶部开始顺时针绘制，0–100% 对应空圈至满圈；周额度只在详情中显示。
+- 使用 1.9px 细圆环和圆头端点，中央图标为 10.5px。
+- 左键打开或关闭详情，各窗口的剩余额度显示为胶囊进度条；上方显示重置倒计时，5 小时为 `HHh MMm`，周额度为 `DDd HHh`。
+- 倒计时每秒更新，按显示单位向上取整，过期归零；接口缺少有效重置时间时显示 `--h --m` 或 `--d --h`。套餐、积分、错误和更新时间保留在详情中。
+- 每 5 分钟刷新；中键立即刷新，详情面板内也有刷新按钮。
+- 缺失 5 小时窗口显示灰色虚线整圈；失败时保留上次结果并降低圆环透明度，点击可查看失败提示和更新时间。
+- 优先展示 `codex` 额度桶，其他服务端返回的桶列在点击详情中。
 
 前提：本机安装支持该 RPC 的 Codex CLI，并通过 `codex login` 使用 ChatGPT 账户登录。
 API Key 登录或第三方提供商未必能返回 ChatGPT 套餐额度；这些情况会显示不可用。
@@ -61,10 +62,12 @@ API Key 登录或第三方提供商未必能返回 ChatGPT 套餐额度；这些
 入口：`omarchy-waybar watch codex`；手动刷新：`omarchy-waybar cmd codex-refresh`。
 Waybar 配置使用 `image#codex`，OpenAI 字体图标绘制在仪表盘中央。
 `omarchy-waybar codex-image` 从守护进程读取已有快照，在用户缓存目录原子更新 SVG，
-返回图片路径和悬停详情。Waybar 每 2 秒重载图片，不会额外查询远端接口。
+返回图片路径和详情文本。Waybar 每 2 秒重载图片，不会额外查询远端接口。
 额度详情由独立的 Qt Quick layer-shell 悬浮窗显示，与日历、网络、音频面板共用
-`BorderSurface`、18px 连续曲率圆角、主题背景和边框。悬停 220ms 后显示，移开
-180ms 后关闭；鼠标可以移入弹窗查看长内容或点击刷新，不抢键盘焦点。
+`BorderSurface`、18px 连续曲率圆角、主题背景和边框。左键点击立即显示，再次点击同一圆环或
+面板关闭按钮关闭。点击后预留 1.2 秒移入面板；鼠标在面板内时保持显示，移出 250ms 后自动收起，
+可在面板内查看长内容或点击刷新，不抢键盘焦点。
+点击另一额度圆环会切换详情，打开日历等其他面板会关闭额度详情。
 原生 GTK Tooltip 在这两个额度模块上关闭。
 所有 Qt Quick 弹窗还共用桌面聚焦窗口的阴影参数：黑色 `#000000c2`（RGBA）、
 柔化 28px、向下偏移 12px、无扩展。阴影沿连续曲率轮廓绘制，内部挖空以保持
@@ -91,9 +94,8 @@ App Server 在本机 CLI 帮助中仍标记 experimental，升级 CLI 后应检�
 
 - 状态栏从左到右显示 Antigravity Gemini、Codex、时间。
 - Antigravity Gemini 圆环中央使用 Google Nerd Font 图标（`nf-fa-google`，`U+F1A0`）。
-- 圆环与 Codex 共用 `src/quota_gauge.*`：24px、1.9px 线宽、蓝紫色上半圈 5 小时、
-  青绿色下半圈 7 天，额度减少时向右侧收缩。
-- 悬停显示模型组、剩余百分比、本地时区重置时间；点击 Antigravity 圆环刷新额度。
+- 圆环与 Codex 共用 `src/quota_gauge.*`：24px、1.9px 线宽，整圈蓝紫色显示 5 小时剩余额度。
+- 左键打开或关闭详情，用胶囊进度条显示 5 小时和周剩余额度；上方分别显示 `HHh MMm` 和 `DDd HHh` 重置倒计时。中键刷新额度。
 - 守护进程每 5 分钟只查询一次，图片模块每 2 秒读取已有快照，不重复调用 agy。
 - 缺失、禁用或无效额度显示虚线；失败保留上次结果并降低透明度。1970 年的重置占位时间不显示。
 
@@ -105,10 +107,9 @@ App Server 在本机 CLI 帮助中仍标记 experimental，升级 CLI 后应检�
 `cmd antigravity-refresh`、`watch antigravity-gemini`、`watch antigravity-claude`。
 安装依旧使用 `./install.sh`。
 
-额度悬浮窗需要本机 Waybar 图片模块的 `on-mouse-enter` / `on-mouse-leave` 扩展，
-补丁位于 `integrations/waybar-image-hover.patch`。首次部署使用
-`python3 scripts/deploy_quota_popup.py`，它会给相邻的 `waybar-lexiaoyao/upstream`
-应用补丁、编译两个程序、备份并更新安装文件及额度模块配置，然后重启服务。
+额度详情使用 Waybar 图片模块的点击事件，无需悬停扩展。可使用
+`python3 scripts/deploy_quota_popup.py` 编译宿主、备份并更新安装文件及额度模块配置，
+移除旧的悬停命令，然后重启弹窗与 Waybar 服务。
 部署脚本输出备份目录和回退命令；其他模块配置与 CSS 保持原样。
 
 悬浮窗行为和离屏渲染检查：

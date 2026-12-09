@@ -174,15 +174,14 @@ void DaemonServer::handleMessage(QLocalSocket *sock, const QByteArray &line) {
 }
 
 void DaemonServer::handleCommand(const QString &action, const QString &arg) {
-    if (action == QStringLiteral("quota-enter")) {
-        m_quotaPopup->enter(arg);
-    } else if (action == QStringLiteral("quota-leave")) {
-        m_quotaPopup->leave(arg);
+    if (action == QStringLiteral("quota-toggle")) {
+        m_quotaPopup->toggle(arg);
     } else if (action == QStringLiteral("toggle")) {
         m_bridge->togglePanel(arg);
     } else if (action == QStringLiteral("open")) {
         m_bridge->openPanel(arg);
     } else if (action == QStringLiteral("close")) {
+        m_quotaPopup->close();
         m_bridge->closePanel();
     } else if (action == QStringLiteral("clock-cycle-format")) {
         m_bridge->cycleClockFormat();

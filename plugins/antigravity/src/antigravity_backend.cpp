@@ -117,10 +117,12 @@ void AntigravityBackend::publish() {
             tooltip += "\n\n" + m_error;
         }
         if (m_updated.isValid()) tooltip += QStringLiteral("\n\n更新于 %1").arg(m_updated.toString("MM-dd HH:mm:ss"));
-        tooltip += QStringLiteral("\n每 5 分钟刷新 · 点击立即刷新");
+        tooltip += QStringLiteral("\n每 5 分钟刷新 · 中键手动刷新");
         QJsonObject output = QJsonDocument::fromJson(Ipc::makeBarLine(quota.title, tooltip.toHtmlEscaped(), classes)).object();
         output.insert("fiveHourRemaining", quota.fiveHourRemaining);
         output.insert("details", tooltip.trimmed());
+        output.insert("windows", quota.windows);
+        output.insert("panelDetails", quota.available() ? tooltip.mid(quota.tooltip.size()).trimmed() : tooltip.trimmed());
         output.insert("weeklyRemaining", quota.weeklyRemaining);
         const QByteArray line = QJsonDocument(output).toJson(QJsonDocument::Compact) + '\n';
         if (line != m_lines.value(it.key())) {
