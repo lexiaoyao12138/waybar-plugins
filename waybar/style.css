@@ -62,13 +62,30 @@ window#waybar > box { background: transparent; }
 #lexiaoyao-cpu.critical, #lexiaoyao-memory.critical, #lexiaoyao-disk.critical { color: #ff8585; }
 #lexiaoyao-cpu.unavailable, #lexiaoyao-memory.unavailable, #lexiaoyao-disk.unavailable { color: #858996; }
 #custom-network.disconnected, #custom-audio.muted, #bluetooth.off, #bluetooth.disabled { color: #9195a1; }
-tooltip, menu {
+/* Match the outer corners of the local Niri panels, including GTK's decoration. */
+tooltip, tooltip decoration, tooltip.csd decoration {
+    border-radius: 18px;
+}
+tooltip {
+    /* GTK 3 uses the background alpha to decide whether to advertise an opaque region. */
+    background: rgba(35, 37, 45, 0.99);
+    color: #f1f2f6;
+    border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: none;
+}
+/* The tooltip itself paints the surface. Keep GTK's other layers clear. */
+tooltip decoration, tooltip.csd decoration, tooltip > box, tooltip label {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+tooltip label { padding: 8px 10px; font-weight: 500; }
+menu {
     background: #23252d;
     color: #f1f2f6;
     border: 1px solid rgba(255,255,255,0.14);
     border-radius: 8px;
 }
-tooltip label { padding: 8px 10px; font-weight: 500; }
 menuitem { padding: 6px 10px; border-radius: 5px; }
 menuitem:hover { background: rgba(255,255,255,0.10); }
 
