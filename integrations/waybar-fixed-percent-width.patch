@@ -1,0 +1,71 @@
+--- a/upstream/src/modules/lexiaoyao.cpp
++++ b/upstream/src/modules/lexiaoyao.cpp
+@@ -95,6 +95,8 @@
+   value_.setReference(metric.starts_with("net-") ? "88.8 KB/s" : "88%");
+   if (metric.starts_with("net-"))
+     value_.setFixedReadout({"88.8 KB/s", "88.8 MB/s", "88.8 GB/s", "88.8 TB/s"}, " ");
++  else
++    value_.setFixedReadout({"88%"}, "%");
+   icon_.get_style_context()->add_class("metrics-icon");
+   value_.get_style_context()->add_class("metrics-value");
+   std::string family = metric.starts_with("net-") ? "FontAwesome" : "JetBrainsMono Nerd Font Propo";
+--- a/upstream/src/util/ink_label.cpp
++++ b/upstream/src/util/ink_label.cpp
+@@ -51,7 +51,8 @@
+   if (split != std::string::npos) {
+     PangoRectangle pos;
+     pango_layout_index_to_pos(layout, split, &pos);
+-    const int offset = text[split] == ':' ? pos.width : pos.width / 2;
++    const int offset = text[split] == ':' ? pos.width :
++                       separator_ == "%" ? 0 : pos.width / 2;
+     r.split = (guard - ink.x + double(pos.x + offset) / PANGO_SCALE) * r.scale;
+   }
+   r.baseline = (guard - ink.y + double(pango_layout_get_baseline(layout))/PANGO_SCALE) * r.scale;
+--- a/upstream/include/util/ink_label.hpp
++++ b/upstream/include/util/ink_label.hpp
+@@ -10,6 +10,7 @@
+  public:
+   void setOpticalAlign(bool enabled) { optical_ = enabled; queue_resize(); queue_draw(); }
+   // Keep both painted edges fixed; absorb spare width inside a text separator.
++  // A "%" separator anchors the entire suffix at the right edge.
+   // Empty samples use the current format's tabular advances (e.g. a clock).
+   void setFixedReadout(const std::vector<std::string>& samples = {},
+                        const std::string& separator = {}) {
+--- a/tests/rate_slot.cpp
++++ b/tests/rate_slot.cpp
+@@ -51,18 +51,23 @@
+   waybar::util::InkLabel arrow;arrow.setOpticalAlign(true);arrow.set_text("↑");
+   Readout value,percentage;
+   value.setReference("88.8 KB/s");percentage.setReference("88%");
++  percentage.setFixedReadout({"88%"}, "%");
+   value.setFixedReadout({"88.8 KB/s", "88.8 MB/s", "88.8 GB/s", "88.8 TB/s"}, " ");
+   row.pack_start(arrow,false,false);row.pack_start(value,false,false);row.pack_start(percentage,false,false);
+   value.set_text("1.00 KB/s");percentage.set_text("02%");
+   win.add(row);win.show_all();
+   while(Gtk::Main::events_pending())Gtk::Main::iteration(false);
+-  int index=0,unit_top=-1,unit_bottom=-1,fixed_width=-1;bool passed=true;
++  int index=0,unit_top=-1,unit_bottom=-1,fixed_width=-1,percentage_width=-1;bool passed=true;
+   int scale=std::atoi(std::getenv("GDK_SCALE") ? std::getenv("GDK_SCALE") : "1");
+   const char* percentages[]={"00%","01%","09%","10%","11%","50%","88%","99%","99%","02%"};
+   for(const auto* text:{"0.01 KB/s","0.02 KB/s","0.10 KB/s","0.99 KB/s","1.00 KB/s","99.9 KB/s","0.10 MB/s","8.88 GB/s","99.9 TB/s","-.-- KB/s"}) {
+     value.set_markup(std::string("<span font_features='tnum=1'>")+text+"</span>");
+     percentage.set_markup(std::string("<span font_features='tnum=1'>")+percentages[index++]+"</span>");
+     while(Gtk::Main::events_pending())Gtk::Main::iteration(false);
++    int percentage_minimum,percentage_natural;
++    percentage.get_preferred_width(percentage_minimum,percentage_natural);
++    if(percentage_width<0)percentage_width=percentage_natural;
++    passed &= percentage_natural==percentage_width;
+     int minimum,natural;row.get_preferred_width(minimum,natural);
+     GtkAllocation allocation{0,0,natural,32};gtk_widget_size_allocate(GTK_WIDGET(row.gobj()),&allocation);
+     if(fixed_width<0)fixed_width=value.get_allocated_width();
+@@ -116,6 +121,10 @@
+     passed &= value.get_allocation().get_x()-(arrow.get_allocation().get_x()+arrow.get_allocated_width())==3;
+     std::cout<<text<<": natural total width="<<natural<<"; largest internal blank="<<biggest_gap<<" device px\n";
+   }
++  percentage.set_text("N/A");
++  int unavailable_minimum,unavailable_natural;
++  percentage.get_preferred_width(unavailable_minimum,unavailable_natural);
++  passed &= unavailable_natural==percentage_width;
+   // Both a plain time and date/time retain their width and external ink gaps.
+   Readout clock;
+   clock.setFixedReadout();
