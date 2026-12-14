@@ -74,6 +74,7 @@ def deploy():
         (ROOT / "qml/qs/Ui/qmldir", share / "qml/qs/Ui/qmldir"),
         (ROOT / "qml/qs/Ui/KeyboardPanel.qml", share / "qml/qs/Ui/KeyboardPanel.qml"),
         (ROOT / "qml/qs/Ui/PopupShadow.qml", share / "qml/qs/Ui/PopupShadow.qml"),
+        (ROOT / "qml/qs/Ui/popup-shadow.png", share / "qml/qs/Ui/popup-shadow.png"),
     ]
     targets = [destination for _, destination in mappings]
     targets += [config_path]

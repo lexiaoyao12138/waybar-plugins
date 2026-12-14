@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import qs.Commons
+import qs.Ui
 import qs.Commons as Commons
 import "../plugins/clock/qml" as ClockPanelNs
 import "../plugins/audio/qml" as AudioPanelNs
@@ -15,7 +16,7 @@ Window {
   flags: Qt.FramelessWindowHint
   readonly property int panelTopPadding: Math.min(ShellBridge.barHeight, Style.popupShadowTop)
 
-  QuotaPopup {}
+  readonly property int closeAnimationDuration: Style.duration(120)
 
   QtObject {
     id: barThemeProxy
@@ -32,6 +33,11 @@ Window {
   Item {
     anchors.fill: parent
     anchors.topMargin: overlayWindow.panelTopPadding
+
+    QuotaPopup {
+      id: quotaPanel
+      anchors.fill: parent
+    }
 
     ClockPanelNs.Panel {
       id: clockPanel

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Update panel shadows with a backup; restart only the panels daemon."""
+"""Update shared popup lifecycle and shadows; restart only the panels daemon."""
 from pathlib import Path
 import datetime
 import json
@@ -22,7 +22,7 @@ def deploy():
     share = USER_DIR / ".local/share/omarchy-waybar"
     mappings = [(ROOT / "build/omarchy-waybar", USER_DIR / ".local/bin/omarchy-waybar")]
     for name in ("Main.qml", "QuotaPopup.qml", "qs/Commons/Style.qml", "qs/Ui/qmldir",
-                 "qs/Ui/KeyboardPanel.qml", "qs/Ui/PopupShadow.qml"):
+                 "qs/Ui/KeyboardPanel.qml", "qs/Ui/PopupShadow.qml", "qs/Ui/popup-shadow.png"):
         mappings.append((ROOT / "qml" / name, share / "qml" / name))
     entries = []
     for index, (_, target) in enumerate(mappings):
@@ -41,7 +41,7 @@ def deploy():
         if not pid or Path("/proc", pid, "exe").resolve() != mappings[0][1]:
             raise RuntimeError("Panels daemon is not running the installed binary")
         (STATE / "latest").write_text(str(backup) + "\n")
-        print("Installed popup shadows. Backup:", backup)
+        print("Installed shared popup lifecycle and cached shadows. Backup:", backup)
         print("Rollback: python3", Path(__file__).resolve(), "rollback", backup)
     except BaseException:
         deployment.restore(backup)

@@ -176,7 +176,8 @@ void ShellBridge::setLastCardRect(const QVariantMap &rect) {
 }
 
 void ShellBridge::openPanel(const QString &name) {
-    if (name != QStringLiteral("clock") && name != QStringLiteral("audio") && name != QStringLiteral("network") && name != QStringLiteral("weather")) {
+    if (name != QStringLiteral("clock") && name != QStringLiteral("audio") && name != QStringLiteral("network") && name != QStringLiteral("weather")
+        && name != QStringLiteral("codex") && name != QStringLiteral("antigravity-gemini") && name != QStringLiteral("antigravity-claude")) {
         return;
     }
     if (m_activePanel == name) {

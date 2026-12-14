@@ -40,11 +40,11 @@ private slots:
     void onActivePanelChanged();
     void onFocusSettleTimeout();
     void onHideTimeout();
+    void updatePanelGeometry();
     void broadcastModule(const QString &module, const QByteArray &line);
 
 private:
     void setupLayerShell();
-    void updatePanelGeometry();
     void handleMessage(QLocalSocket *sock, const QByteArray &line);
     void handleCommand(const QString &action, const QString &arg);
 

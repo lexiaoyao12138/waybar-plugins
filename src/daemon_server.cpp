@@ -39,7 +39,6 @@ DaemonServer::DaemonServer(ShellBridge *bridge,
     connect(&m_focusSettleTimer, &QTimer::timeout, this, &DaemonServer::onFocusSettleTimeout);
 
     m_hideTimer.setSingleShot(true);
-    m_hideTimer.setInterval(130);
     connect(&m_hideTimer, &QTimer::timeout, this, &DaemonServer::onHideTimeout);
 
     connect(m_bridge, &ShellBridge::activePanelChanged, this, &DaemonServer::onActivePanelChanged);
@@ -228,7 +227,9 @@ void DaemonServer::onActivePanelChanged() {
 
     if (!active.isEmpty()) {
         m_hideTimer.stop();
+        updatePanelGeometry();
         if (ls) {
+            ls->setActivateOnShow(true);
             ls->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityExclusive);
         }
         if (!m_window->isVisible()) {
@@ -241,7 +242,7 @@ void DaemonServer::onActivePanelChanged() {
         if (ls) {
             ls->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
         }
-        m_hideTimer.start();
+        m_hideTimer.start(m_window->property("closeAnimationDuration").toInt() + 10);
     }
 }
 

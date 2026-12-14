@@ -25,26 +25,10 @@ Item {
   readonly property Item loadedContent: contentLoader.item
   readonly property real loadedContentHeight: contentLoader.item ? contentLoader.item.implicitHeight : 0
 
-  property real drawnHeight: contentHeight
-  property bool heightLive: false
-  property rect morphFrom: Qt.rect(0, 0, 0, 0)
-  property real morph: 1
-  property bool popoutSwitching: false
-
-  Behavior on drawnHeight {
-    enabled: root.heightLive && root.morph >= 1
-    NumberAnimation {
-      duration: Style.duration(200)
-      easing.type: Easing.Bezier
-      easing.bezierCurve: Style.easeOut
-    }
-  }
-
-  Timer {
-    id: heightSettle
-    interval: 60
-    onTriggered: root.heightLive = root.open
-  }
+  readonly property real drawnHeight: contentHeight
+  readonly property real shown: card.shown
+  readonly property rect inputRect: Qt.rect(card.x, card.y, card.width, card.height)
+  readonly property bool presented: open || card.shown > 0
 
   function ensureContent() {
     if (content) contentRequested = true
@@ -91,65 +75,16 @@ Item {
     0
   )
 
-  visible: open || card.opacity > 0
+  visible: presented
   z: open ? 10 : 1
 
   onOpenChanged: {
-    heightLive = false
     if (open) {
-      heightSettle.restart()
       if (content) contentRequested = true
-      var prev = (typeof ShellBridge !== "undefined" && ShellBridge) ? ShellBridge.lastCardRect : ({})
-      if (prev && prev.width > 0 && prev.height > 0 && prev.fromSwitch) {
-        morphFrom = Qt.rect(prev.x, prev.y, prev.width, prev.height)
-        popoutSwitching = true
-        morphRun.restart()
-      } else {
-        morph = 1
-        popoutSwitching = false
-      }
       Qt.callLater(function() {
         if (root.open && root.focusTarget) root.focusTarget.forceActiveFocus()
-        publishCardRect(false)
       })
-    } else {
-      if (typeof ShellBridge !== "undefined" && ShellBridge && ShellBridge.activePanel !== "") {
-        publishCardRect(true)
-      } else if (typeof ShellBridge !== "undefined" && ShellBridge) {
-        ShellBridge.lastCardRect = ({})
-      }
     }
-  }
-
-  onCardOriginChanged: if (open) publishCardRect(false)
-  onContentWidthChanged: if (open) publishCardRect(false)
-  onDrawnHeightChanged: if (open) publishCardRect(false)
-
-  function publishCardRect(fromSwitch) {
-    if (typeof ShellBridge === "undefined" || !ShellBridge) return
-    ShellBridge.lastCardRect = {
-      x: cardOrigin.x,
-      y: cardOrigin.y,
-      width: contentWidth,
-      height: drawnHeight,
-      fromSwitch: !!fromSwitch
-    }
-  }
-
-  NumberAnimation {
-    id: morphRun
-    target: root
-    property: "morph"
-    from: 0
-    to: 1
-    duration: Style.duration(200)
-    easing.type: Easing.Bezier
-    easing.bezierCurve: Style.easeOut
-    onFinished: root.popoutSwitching = false
-  }
-
-  function morphed(from, to) {
-    return morph >= 1 ? to : from + (to - from) * morph
   }
 
   MouseArea {
@@ -178,11 +113,11 @@ Item {
 
   BorderSurface {
     id: card
-    x: root.morphed(root.morphFrom.x, root.cardOrigin.x)
-    y: root.morphed(root.morphFrom.y, root.cardOrigin.y)
-    width: root.morphed(root.morphFrom.width, root.contentWidth)
-    height: root.morphed(root.morphFrom.height, root.drawnHeight)
-    clip: root.morph < 1 || root.drawnHeight < root.contentHeight - 0.5
+    x: root.cardOrigin.x
+    y: root.cardOrigin.y
+    width: root.contentWidth
+    height: root.drawnHeight
+    clip: false
     color: "transparent"
     surfaceColor: Commons.Color.popups.background
     continuousCorners: true
@@ -192,7 +127,6 @@ Item {
 
     property real shown: root.open ? 1 : 0
     Behavior on shown {
-      enabled: !root.popoutSwitching
       NumberAnimation {
         duration: Style.duration(showing.targetValue > 0 ? 170 : 120)
         easing.type: Easing.Bezier
@@ -223,7 +157,6 @@ Item {
       LayoutMirroring.childrenInherit: true
       anchors.topMargin: card.contentTopInset
       anchors.leftMargin: card.contentLeftInset
-      opacity: Math.min(1, root.morph * 1.6)
 
       Loader {
         id: contentLoader

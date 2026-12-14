@@ -7,6 +7,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -21,56 +22,74 @@ static QQuickItem *findItem(QQuickItem *parent, const QString &name) {
 class QuotaPopupTest : public QObject {
     Q_OBJECT
 private slots:
+    void rapidSwitchAndReopen() {
+        ShellBridge bridge;
+        CodexBackend codex(nullptr, "/nonexistent/codex");
+        AntigravityBackend antigravity(nullptr, "/nonexistent/agy");
+        QuotaPopup popup(&bridge, &codex, &antigravity);
+        for (int i = 0; i < 40; ++i) {
+            popup.toggle("codex");
+            QCOMPARE(bridge.activePanel(), QStringLiteral("codex"));
+            popup.toggle("antigravity-gemini");
+            QCOMPARE(bridge.activePanel(), QStringLiteral("antigravity-gemini"));
+            bridge.openPanel("clock");
+            QVERIFY(!popup.opened());
+        }
+        popup.toggle("codex");
+        bridge.openPanel("weather");
+        QTest::qWait(350);
+        popup.close(); // Closing an inactive quota card never closes another panel.
+        QCOMPARE(bridge.activePanel(), QStringLiteral("weather"));
+        popup.toggle("codex");
+        popup.toggle("codex"); // Start closing, then reverse it immediately.
+        popup.toggle("antigravity-gemini");
+        QTest::qWait(350);
+        QVERIFY(popup.opened());
+        QCOMPARE(bridge.activePanel(), QStringLiteral("antigravity-gemini"));
+        popup.close();
+        QSignalSpy ticks(&popup, &QuotaPopup::countdownChanged);
+        QTest::qWait(1100);
+        QCOMPARE(ticks.count(), 0);
+    }
+
     void clickLifecycle() {
         ShellBridge bridge;
         CodexBackend codex(nullptr, "/nonexistent/codex");
         AntigravityBackend antigravity(nullptr, "/nonexistent/agy");
         QuotaPopup popup(&bridge, &codex, &antigravity);
-        popup.toggle("codex"); // Safe before the QML window is attached.
-        QQuickWindow window;
-        popup.setWindow(&window);
 
         popup.toggle("unknown");
-        QVERIFY(!window.isVisible());
+        QVERIFY(!popup.opened());
         popup.toggle("codex");
-        QVERIFY(window.isVisible());
+        QVERIFY(popup.opened());
         QCOMPARE(popup.title(), QStringLiteral("OpenAI · Codex"));
         QTest::qWait(300);
-        QVERIFY(window.isVisible()); // Time to move from the icon to the panel.
+        QVERIFY(popup.opened());
         popup.toggle("unknown");
-        QVERIFY(window.isVisible());
+        QVERIFY(popup.opened());
         QCOMPARE(popup.title(), QStringLiteral("OpenAI · Codex"));
         popup.toggle("antigravity-gemini");
-        QVERIFY(window.isVisible());
+        QVERIFY(popup.opened());
         QCOMPARE(popup.title(), QStringLiteral("Antigravity · Gemini"));
         popup.toggle("antigravity-gemini");
-        QVERIFY(!window.isVisible());
+        QVERIFY(!popup.opened());
         popup.toggle("codex");
-        QVERIFY(window.isVisible());
+        QVERIFY(popup.opened());
         bridge.openPanel("clock");
-        QVERIFY(!window.isVisible());
+        QVERIFY(!popup.opened());
         popup.toggle("antigravity-claude");
-        QVERIFY(window.isVisible());
-        QVERIFY(bridge.activePanel().isEmpty());
+        QVERIFY(popup.opened());
+        QCOMPARE(bridge.activePanel(), QStringLiteral("antigravity-claude"));
         QCOMPARE(popup.title(), QStringLiteral("Antigravity · Claude / GPT"));
         popup.close();
-        QVERIFY(!window.isVisible());
+        QVERIFY(!popup.opened());
         popup.toggle("antigravity-claude");
-        QVERIFY(window.isVisible());
-        QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), 1800);
+        QVERIFY(popup.opened());
+        QTest::qWait(1600); // Opening no longer starts an automatic dismissal.
+        QVERIFY(popup.opened());
         popup.toggle("codex");
-        popup.setHovered(true);
-        QTest::qWait(1400);
-        QVERIFY(window.isVisible());
-        popup.setHovered(false);
-        QTest::qWait(100);
-        popup.setHovered(true); // Re-entry cancels the pending dismissal.
-        QTest::qWait(300);
-        QVERIFY(window.isVisible());
-        popup.setHovered(false);
-        QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), 700);
-        popup.setHovered(true); // Hovering never opens a closed popup.
-        QVERIFY(!window.isVisible());
+        QTest::qWait(350);
+        QVERIFY(popup.opened());
         popup.close();
     }
 
@@ -124,14 +143,24 @@ for line in sys.stdin:
         engine.rootContext()->setContextProperty("ShellBridge", &bridge);
         engine.rootContext()->setContextProperty("QuotaPopupController", &popup);
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        engine.load(QUrl::fromLocalFile(QStringLiteral(TEST_SOURCE_DIR "/qml/QuotaPopup.qml")));
+        engine.loadData(R"QML(
+import QtQuick
+import QtQuick.Window
+Window {
+    width: 800; height: 700; visible: true; color: "transparent"
+    readonly property rect inputRect: Qt.rect(quota.inputRect.x, quota.inputRect.y + 60,
+        quota.inputRect.width, quota.inputRect.height)
+    QuotaPopup { id: quota; anchors.fill: parent; anchors.topMargin: 60 }
+})QML", QUrl::fromLocalFile(QStringLiteral(TEST_SOURCE_DIR "/qml/QuotaTest.qml")));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
-        popup.setWindow(window);
+        auto *panel = window->findChild<QObject *>("quotaPanel");
+        QVERIFY(panel);
+        QCOMPARE(panel->property("shown").toDouble(), 0.0);
         popup.toggle("codex");
+        QVERIFY(panel->property("shown").toDouble() < 1.0);
         QTRY_VERIFY(window->isVisible());
-        popup.setHovered(true);
         QTRY_COMPARE(popup.windows().size(), 2);
         QCOMPARE(popup.windows()[0].toMap().value("remaining").toDouble(), 80.0);
         QCOMPARE(popup.windows()[1].toMap().value("remaining").toDouble(), 65.0);
@@ -145,8 +174,13 @@ for line in sys.stdin:
         QVERIFY(countdown);
         QCOMPARE(progress->property("remaining").toDouble(), 80.0);
         QCOMPARE(countdown->property("text").toString(), QStringLiteral("重置 04h 30m"));
-        QSignalSpy ticks(&popup, &QuotaPopup::contentChanged);
+        QPointer<QQuickItem> originalProgress(progress);
+        QSignalSpy contentChanges(&popup, &QuotaPopup::contentChanged);
+        QSignalSpy ticks(&popup, &QuotaPopup::countdownChanged);
         QTRY_VERIFY_WITH_TIMEOUT(ticks.count() > 0, 1500);
+        QCOMPARE(panel->property("shown").toDouble(), 1.0);
+        QCOMPARE(contentChanges.count(), 0);
+        QCOMPARE(findItem(window->contentItem(), "quotaProgress0"), originalProgress.data());
         QVERIFY(window->width() > 0 && window->height() > 0);
         auto *text = window->findChild<QObject *>("quotaDetails");
         QVERIFY(text);
@@ -155,7 +189,6 @@ for line in sys.stdin:
         const auto picture = window->grabWindow();
         QVERIFY(!picture.isNull());
         QVERIFY(picture.pixelColor(0, 0).alpha() == 0);
-        QVERIFY(picture.pixelColor(picture.width() / 2, picture.height() / 2).alpha() > 200);
         const QRect card = window->property("inputRect").toRect();
         const qreal scale = qreal(picture.width()) / window->width();
         const auto alphaAt = [&](qreal x, qreal y) {
@@ -165,8 +198,7 @@ for line in sys.stdin:
         QVERIFY(alphaAt(card.center().x(), card.bottom() + 16) > 0);
         QVERIFY(alphaAt(card.center().x(), card.bottom() + 16)
                 > alphaAt(card.center().x(), card.top() - 16));
-        QVERIFY(!window->mask().contains(QPoint(0, card.center().y())));
-        QVERIFY(window->mask().contains(card.center()));
+        QVERIFY(alphaAt(card.center().x(), card.center().y()) > 200);
         const auto imagePath = qEnvironmentVariable("QUOTA_POPUP_PREVIEW");
         if (!imagePath.isEmpty()) {
             QVERIFY(picture.save(imagePath));
@@ -178,9 +210,10 @@ for line in sys.stdin:
         auto *closeButton = window->findChild<QObject *>("quotaCloseButton");
         QVERIFY(closeButton);
         QVERIFY(QMetaObject::invokeMethod(closeButton, "clicked"));
-        QVERIFY(!window->isVisible());
+        QVERIFY(!popup.opened());
+        QVERIFY(panel->property("shown").toDouble() > 0.0);
+        QTRY_COMPARE(panel->property("shown").toDouble(), 0.0);
         popup.toggle("antigravity-gemini");
-        popup.setHovered(true);
         QTRY_COMPARE(popup.windows().size(), 2);
         QCOMPARE(popup.windows()[0].toMap().value("remaining").toDouble(), 0.0);
         QCOMPARE(popup.windows()[1].toMap().value("remaining").toDouble(), 100.0);
@@ -189,8 +222,25 @@ for line in sys.stdin:
         QTest::qWait(150);
         if (!imagePath.isEmpty()) QVERIFY(window->grabWindow().save(imagePath + ".antigravity.png"));
         QCOMPARE(warnings.count(), 0);
-        popup.setHovered(false);
-        QTRY_VERIFY_WITH_TIMEOUT(!window->isVisible(), 700);
+        // Pointer movement never closes a click-opened panel.
+        QTest::mouseMove(window, card.center());
+        QTest::mouseMove(window, QPoint(10, 650));
+        QTest::qWait(1600);
+        QVERIFY(popup.opened());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, card.center());
+        QVERIFY(popup.opened());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!popup.opened());
+        popup.toggle("codex");
+        QTRY_COMPARE(panel->property("shown").toDouble(), 1.0);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(10, 650));
+        QVERIFY(!popup.opened());
+        popup.toggle("antigravity-gemini");
+        QTRY_COMPARE(panel->property("shown").toDouble(), 1.0);
+        QTest::keyClick(window, Qt::Key_Tab);
+        QCOMPARE(bridge.activePanel(), QStringLiteral("clock"));
+        QVERIFY(!popup.opened());
+        QCOMPARE(warnings.count(), 0);
     }
 
     void sharedPanelShadow() {

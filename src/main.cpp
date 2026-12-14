@@ -200,12 +200,6 @@ int runDaemonMode(int argc, char **argv) {
         return 1;
     }
 
-    auto *quotaWindow = window->findChild<QQuickWindow *>(QStringLiteral("quotaPopupWindow"));
-    if (!quotaWindow) {
-        std::fprintf(stderr, "Quota popup window was not loaded.\n");
-        return 1;
-    }
-    quotaPopup.setWindow(quotaWindow);
     DaemonServer server(&bridge, &audio, &network, &weather, &codex, &antigravity, &quotaPopup, window);
     if (!server.start()) {
         std::fprintf(stderr, "Failed to listen on %s\n", qPrintable(Ipc::socketPath()));
