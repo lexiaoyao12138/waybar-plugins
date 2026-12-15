@@ -845,12 +845,15 @@ void NetworkBackend::onActionTimeout() {
     emit actionChanged();
 }
 
+static int wifiLevel(int strength) {
+    return qBound(0, qCeil(strength / 20.0) - 1, 4);
+}
+
 QString NetworkBackend::wifiIconFor(int strength) {
     static const QStringList icons = {
         QStringLiteral("󰤯"), QStringLiteral("󰤟"), QStringLiteral("󰤢"), QStringLiteral("󰤥"), QStringLiteral("󰤨")
     };
-    const int idx = qBound(0, qCeil(strength / 20.0) - 1, 4);
-    return icons.at(idx);
+    return icons.at(wifiLevel(strength));
 }
 
 QString NetworkBackend::connectionIconFor(const QString &kind, int strength, const QString &connectivity) {
@@ -887,7 +890,13 @@ void NetworkBackend::updateBarLine() {
     if (restricted()) classes.append(QStringLiteral("urgent"));
     if (m_panelOpen) classes.append(QStringLiteral("active"));
 
-    const QByteArray line = Ipc::makeBarLine(m_icon, tooltip, classes);
+    QString barIcon = m_icon;
+    if (m_kind == QStringLiteral("wifi")) {
+        barIcon = QStringLiteral("\uF1EB");
+        classes.append(QStringLiteral("wifi"));
+        classes.append(QStringLiteral("signal-%1").arg(wifiLevel(m_signalStrength)));
+    }
+    const QByteArray line = Ipc::makeBarLine(barIcon, tooltip, classes);
     if (line != m_barLine) {
         m_barLine = line;
         emit barLineChanged(m_barLine);
