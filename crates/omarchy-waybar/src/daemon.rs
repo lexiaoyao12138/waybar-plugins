@@ -1,0 +1,912 @@
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use calloop::channel::Sender;
+use chrono::{Datelike, Local};
+use cpui::{App, Key, Sizing, Style, Ui};
+use waybar_backends::audio::{
+    AudioSnapshot, query_audio_snapshot, set_default_sink, set_default_source, set_input_volume,
+    set_output_volume, set_stream_volume, step_output_volume, toggle_all_muted, toggle_input_mute,
+    toggle_output_mute, toggle_stream_mute,
+};
+use waybar_backends::clock::{cycle_clock_format, format_clock_bar_line, step_month};
+use waybar_backends::config::{
+    AppConfig, copy_to_clipboard, exec_detached, load_config, save_config,
+};
+use waybar_backends::network::{
+    NetworkSnapshot, connect_wifi, disconnect_wifi, forget_network, query_network_snapshot,
+    read_interface_bytes, rescan_wifi, toggle_wifi,
+};
+use waybar_backends::quota::{
+    QuotaSnapshot, fetch_antigravity_quotas, fetch_codex_quota,
+};
+use waybar_backends::weather::{
+    CitySuggestion, SavedLocation, WeatherConfig, WeatherReport, fetch_weather, load_location,
+    load_weather_config, notify_weather_status, save_location, save_weather_config, search_cities,
+    weather_bar_line,
+};
+use waybar_ui::{DaemonApp, OmarchyTheme, PopupAlign, PopupGeometry};
+
+use crate::panels::audio::{AudioUiAction, render_audio_panel};
+use crate::panels::clock::{ClockUiAction, ClockUiState, render_clock_panel};
+use crate::panels::network::{NetworkUiAction, NetworkUiState, render_network_panel};
+use crate::panels::quota::{QuotaUiAction, render_quota_panel};
+use crate::panels::weather::{WeatherUiAction, WeatherUiState, render_weather_panel};
+
+pub enum BackendEvent {
+    Codex(Result<QuotaSnapshot, String>),
+    Antigravity(Result<HashMap<String, QuotaSnapshot>, String>),
+    Weather(Result<WeatherReport, String>),
+    WeatherSearch(String, Result<Vec<CitySuggestion>, String>),
+    Audio(AudioSnapshot),
+    Network(NetworkSnapshot),
+    NetworkError(String),
+}
+
+pub struct OmarchyDaemonApp {
+    theme: OmarchyTheme,
+    config: AppConfig,
+    active_panel: Option<String>,
+    tx: Sender<BackendEvent>,
+
+    // Plugin states
+    clock_bar: String,
+    clock_ui: ClockUiState,
+
+    codex: QuotaSnapshot,
+    antigravity_gemini: QuotaSnapshot,
+    antigravity_claude: QuotaSnapshot,
+    last_codex_refresh: Instant,
+    last_agy_refresh: Instant,
+
+    weather_loc: SavedLocation,
+    weather_cfg: WeatherConfig,
+    weather: WeatherReport,
+    weather_ui: WeatherUiState,
+    last_weather_refresh: Instant,
+
+    audio: AudioSnapshot,
+    network: NetworkSnapshot,
+    network_ui: NetworkUiState,
+    last_net_bytes: Option<(String, u64, u64, Instant)>,
+}
+
+impl OmarchyDaemonApp {
+    pub fn new(theme: OmarchyTheme, tx: Sender<BackendEvent>) -> Self {
+        let config = load_config();
+        let clock_bar = format_clock_bar_line(&config.clock, false);
+        let weather_loc = load_location();
+        let weather_cfg = load_weather_config();
+        let now = Instant::now();
+
+        let app = Self {
+            theme,
+            config,
+            active_panel: None,
+            tx,
+            clock_bar,
+            clock_ui: ClockUiState::default(),
+            codex: QuotaSnapshot::waiting("OpenAI · Codex", "Codex --"),
+            antigravity_gemini: QuotaSnapshot::waiting("Antigravity · Gemini", "Gemini --"),
+            antigravity_claude: QuotaSnapshot::waiting("Antigravity · Claude / GPT", "Claude --"),
+            last_codex_refresh: now,
+            last_agy_refresh: now,
+            weather_loc,
+            weather_cfg,
+            weather: WeatherReport::default(),
+            weather_ui: WeatherUiState::default(),
+            last_weather_refresh: now,
+            audio: AudioSnapshot::default(),
+            network: NetworkSnapshot::default(),
+            network_ui: NetworkUiState::default(),
+            last_net_bytes: None,
+        };
+
+        app.spawn_initial_workers();
+        app
+    }
+
+    fn spawn_initial_workers(&self) {
+        self.trigger_codex_refresh();
+        self.trigger_antigravity_refresh();
+        self.trigger_weather_refresh();
+        self.trigger_audio_refresh();
+        self.trigger_network_refresh(false);
+
+        // Background `pactl subscribe` watcher for instant audio updates
+        let audio_tx = self.tx.clone();
+        thread::spawn(move || loop {
+            if let Ok(mut child) = Command::new("pactl")
+                .arg("subscribe")
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+            {
+                if let Some(stdout) = child.stdout.take() {
+                    let reader = BufReader::new(stdout);
+                    for line in reader.lines().map_while(Result::ok) {
+                        if line.contains("sink")
+                            || line.contains("source")
+                            || line.contains("server")
+                        {
+                            let _ = audio_tx.send(BackendEvent::Audio(query_audio_snapshot()));
+                        }
+                    }
+                }
+                let _ = child.wait();
+            }
+            thread::sleep(Duration::from_secs(3));
+        });
+
+        // Background `nmcli monitor` watcher for instant network updates
+        let net_tx = self.tx.clone();
+        thread::spawn(move || loop {
+            if let Ok(mut child) = Command::new("nmcli")
+                .arg("monitor")
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+            {
+                if let Some(stdout) = child.stdout.take() {
+                    let reader = BufReader::new(stdout);
+                    for _line in reader.lines().map_while(Result::ok) {
+                        let _ = net_tx.send(BackendEvent::Network(query_network_snapshot(false)));
+                    }
+                }
+                let _ = child.wait();
+            }
+            thread::sleep(Duration::from_secs(5));
+        });
+    }
+
+    fn trigger_codex_refresh(&self) {
+        let tx = self.tx.clone();
+        thread::spawn(move || {
+            let _ = tx.send(BackendEvent::Codex(fetch_codex_quota()));
+        });
+    }
+
+    fn trigger_antigravity_refresh(&self) {
+        let tx = self.tx.clone();
+        thread::spawn(move || {
+            let _ = tx.send(BackendEvent::Antigravity(fetch_antigravity_quotas()));
+        });
+    }
+
+    fn trigger_weather_refresh(&self) {
+        let tx = self.tx.clone();
+        let loc = self.weather_loc.clone();
+        thread::spawn(move || {
+            let _ = tx.send(BackendEvent::Weather(fetch_weather(&loc)));
+        });
+    }
+
+    fn trigger_audio_refresh(&self) {
+        let tx = self.tx.clone();
+        thread::spawn(move || {
+            let _ = tx.send(BackendEvent::Audio(query_audio_snapshot()));
+        });
+    }
+
+    fn trigger_network_refresh(&self, include_wifi_list: bool) {
+        let tx = self.tx.clone();
+        thread::spawn(move || {
+            let _ = tx.send(BackendEvent::Network(query_network_snapshot(include_wifi_list)));
+        });
+    }
+
+    fn is_imperial(&self) -> bool {
+        self.weather_cfg.unit.eq_ignore_ascii_case("imperial")
+    }
+
+    fn geometry_for(&self, panel: &str) -> PopupGeometry {
+        match panel {
+            "clock" => {
+                let extra_life = if self.config.clock.birth_year > 0 { 26 } else { 0 };
+                PopupGeometry {
+                    card_width: 560,
+                    card_height: 576 + extra_life,
+                    align: PopupAlign::Center,
+                }
+            }
+            "weather" => {
+                let h = if self.weather_ui.editing_location {
+                    380 + (self.weather_ui.suggestions.len().min(5) as u32 * 30)
+                } else {
+                    290
+                };
+                PopupGeometry {
+                    card_width: 480,
+                    card_height: h,
+                    align: PopupAlign::Center,
+                }
+            }
+            "audio" => {
+                let mut h: u32 = 150 + (self.audio.sinks.len() as u32 * 32);
+                if self.audio.has_input || !self.audio.sources.is_empty() {
+                    h += 75 + (self.audio.sources.len() as u32 * 32);
+                }
+                if !self.audio.streams.is_empty() {
+                    h += 42 + (self.audio.streams.len() as u32 * 52);
+                }
+                PopupGeometry {
+                    card_width: 380,
+                    card_height: h.clamp(220, 560),
+                    align: PopupAlign::Right,
+                }
+            }
+            "network" => {
+                let h = if !self.network.wifi_station_available {
+                    if self.network.interface_name.is_empty() { 96 } else { 156 }
+                } else {
+                    let rows = self.network.wifi_networks.len().clamp(1, 7) as u32;
+                    let pw = if self.network_ui.password_ssid.is_some() { 95 } else { 0 };
+                    210 + rows * 32 + pw
+                };
+                PopupGeometry {
+                    card_width: 380,
+                    card_height: h.clamp(96, 520),
+                    align: PopupAlign::Right,
+                }
+            }
+            _ => {
+                let snap = match panel {
+                    "codex" => &self.codex,
+                    "antigravity-claude" => &self.antigravity_claude,
+                    _ => &self.antigravity_gemini,
+                };
+                let win_count = snap.windows.len().max(2) as u32;
+                let group_bonus = if snap.windows.iter().any(|w| !w.group.is_empty()) { 28 } else { 0 };
+                let h = 118 + win_count * 68 + group_bonus;
+                PopupGeometry {
+                    card_width: 380,
+                    card_height: h.clamp(220, 440),
+                    align: PopupAlign::Center,
+                }
+            }
+        }
+    }
+
+    fn open_or_toggle_panel(&mut self, name: &str, toggle: bool) -> Vec<(String, String)> {
+        const VALID: &[&str] = &[
+            "clock",
+            "weather",
+            "network",
+            "audio",
+            "codex",
+            "antigravity-gemini",
+            "antigravity-claude",
+        ];
+        if !VALID.contains(&name) {
+            return Vec::new();
+        }
+        if toggle && self.active_panel.as_deref() == Some(name) {
+            return self.close_panel();
+        }
+        self.active_panel = Some(name.to_string());
+        match name {
+            "clock" => {
+                let today = Local::now().date_naive();
+                self.clock_ui.view_year = today.year();
+                self.clock_ui.view_month = today.month();
+                self.clock_ui.editing_life = false;
+            }
+            "audio" => self.trigger_audio_refresh(),
+            "network" => self.trigger_network_refresh(true),
+            _ => {}
+        }
+        self.all_active_bar_updates()
+    }
+
+    fn switch_panel(&mut self, dir: i32) {
+        const ORDER: &[&str] = &["clock", "weather", "network", "audio"];
+        let next = match self
+            .active_panel
+            .as_deref()
+            .and_then(|cur| ORDER.iter().position(|&p| p == cur))
+        {
+            Some(idx) => {
+                let len = ORDER.len() as i32;
+                let n = (idx as i32 + if dir < 0 { -1 } else { 1 }).rem_euclid(len) as usize;
+                ORDER[n]
+            }
+            None => ORDER[0],
+        };
+        let _ = self.open_or_toggle_panel(next, false);
+    }
+
+    fn all_active_bar_updates(&mut self) -> Vec<(String, String)> {
+        let active = self.active_panel.as_deref();
+        self.clock_bar = format_clock_bar_line(&self.config.clock, active == Some("clock"));
+        vec![
+            ("clock".to_string(), self.clock_bar.clone()),
+            (
+                "weather".to_string(),
+                weather_bar_line(&self.weather, self.is_imperial(), active == Some("weather")),
+            ),
+            (
+                "audio".to_string(),
+                self.audio.to_bar_line(active == Some("audio")),
+            ),
+            (
+                "network".to_string(),
+                self.network.to_bar_line(active == Some("network")),
+            ),
+        ]
+    }
+}
+
+impl DaemonApp for OmarchyDaemonApp {
+    type Event = BackendEvent;
+
+    fn handle_command(&mut self, action: &str, arg: &str) -> Vec<(String, String)> {
+        match action {
+            "quota-toggle" | "toggle" => self.open_or_toggle_panel(arg, true),
+            "open" => self.open_or_toggle_panel(arg, false),
+            "close" => self.close_panel(),
+            "clock-cycle-format" => {
+                cycle_clock_format(&mut self.config.clock);
+                save_config(&self.config);
+                self.clock_bar = format_clock_bar_line(
+                    &self.config.clock,
+                    self.active_panel.as_deref() == Some("clock"),
+                );
+                vec![("clock".to_string(), self.clock_bar.clone())]
+            }
+            "clock-timezone" => {
+                exec_detached("omarchy-menu-timezone", &[]);
+                Vec::new()
+            }
+            "audio-mute-all" => {
+                let audible = self.audio.any_audible();
+                let tx = self.tx.clone();
+                thread::spawn(move || {
+                    toggle_all_muted(audible);
+                    let _ = tx.send(BackendEvent::Audio(query_audio_snapshot()));
+                });
+                Vec::new()
+            }
+            "audio-volume-step" => {
+                let delta = arg.parse::<f32>().unwrap_or(0.05);
+                let cur = self.audio.output_volume;
+                let tx = self.tx.clone();
+                thread::spawn(move || {
+                    step_output_volume(cur, delta);
+                    let _ = tx.send(BackendEvent::Audio(query_audio_snapshot()));
+                });
+                Vec::new()
+            }
+            "network-toggle-wifi" => {
+                let enabled = self.network.wifi_enabled;
+                let tx = self.tx.clone();
+                thread::spawn(move || {
+                    toggle_wifi(enabled);
+                    let _ = tx.send(BackendEvent::Network(query_network_snapshot(false)));
+                });
+                Vec::new()
+            }
+            "codex-refresh" => {
+                self.last_codex_refresh = Instant::now();
+                self.trigger_codex_refresh();
+                Vec::new()
+            }
+            "antigravity-refresh" => {
+                self.last_agy_refresh = Instant::now();
+                self.trigger_antigravity_refresh();
+                Vec::new()
+            }
+            "weather-refresh" => {
+                self.last_weather_refresh = Instant::now();
+                self.trigger_weather_refresh();
+                Vec::new()
+            }
+            "weather-status" => {
+                notify_weather_status(&self.weather, self.is_imperial());
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn handle_event(&mut self, event: Self::Event) -> Vec<(String, String)> {
+        match event {
+            BackendEvent::Codex(Ok(snap)) => {
+                self.codex = snap;
+                vec![("codex".to_string(), self.codex.to_bar_line())]
+            }
+            BackendEvent::Codex(Err(err)) => {
+                self.codex.stale = true;
+                self.codex.panel_details = format!("刷新失败：{err}");
+                vec![("codex".to_string(), self.codex.to_bar_line())]
+            }
+            BackendEvent::Antigravity(Ok(mut map)) => {
+                if let Some(g) = map.remove("gemini") {
+                    self.antigravity_gemini = g;
+                }
+                if let Some(c) = map.remove("claude") {
+                    self.antigravity_claude = c;
+                }
+                vec![
+                    (
+                        "antigravity-gemini".to_string(),
+                        self.antigravity_gemini.to_bar_line(),
+                    ),
+                    (
+                        "antigravity-claude".to_string(),
+                        self.antigravity_claude.to_bar_line(),
+                    ),
+                ]
+            }
+            BackendEvent::Antigravity(Err(err)) => {
+                self.antigravity_gemini.stale = true;
+                self.antigravity_gemini.panel_details = format!("刷新失败：{err}");
+                self.antigravity_claude.stale = true;
+                self.antigravity_claude.panel_details = format!("刷新失败：{err}");
+                vec![
+                    (
+                        "antigravity-gemini".to_string(),
+                        self.antigravity_gemini.to_bar_line(),
+                    ),
+                    (
+                        "antigravity-claude".to_string(),
+                        self.antigravity_claude.to_bar_line(),
+                    ),
+                ]
+            }
+            BackendEvent::Weather(Ok(rep)) => {
+                self.weather = rep;
+                vec![(
+                    "weather".to_string(),
+                    weather_bar_line(
+                        &self.weather,
+                        self.is_imperial(),
+                        self.active_panel.as_deref() == Some("weather"),
+                    ),
+                )]
+            }
+            BackendEvent::Weather(Err(_)) => Vec::new(),
+            BackendEvent::WeatherSearch(q, res) => {
+                if q == self.weather_ui.last_searched_query {
+                    self.weather_ui.searching = false;
+                    match res {
+                        Ok(list) => {
+                            self.weather_ui.suggestions = list;
+                            self.weather_ui.search_error.clear();
+                        }
+                        Err(e) => {
+                            self.weather_ui.search_error = e;
+                        }
+                    }
+                }
+                Vec::new()
+            }
+            BackendEvent::Audio(snap) => {
+                self.audio = snap;
+                vec![(
+                    "audio".to_string(),
+                    self.audio
+                        .to_bar_line(self.active_panel.as_deref() == Some("audio")),
+                )]
+            }
+            BackendEvent::Network(mut snap) => {
+                snap.download_bps = self.network.download_bps;
+                snap.upload_bps = self.network.upload_bps;
+                self.network = snap;
+                vec![(
+                    "network".to_string(),
+                    self.network
+                        .to_bar_line(self.active_panel.as_deref() == Some("network")),
+                )]
+            }
+            BackendEvent::NetworkError(msg) => {
+                self.network.status_message = msg;
+                Vec::new()
+            }
+        }
+    }
+
+    fn on_tick(&mut self) -> Vec<(String, String)> {
+        let mut updates = Vec::new();
+        let new_clock = format_clock_bar_line(
+            &self.config.clock,
+            self.active_panel.as_deref() == Some("clock"),
+        );
+        if new_clock != self.clock_bar {
+            self.clock_bar = new_clock.clone();
+            updates.push(("clock".to_string(), new_clock));
+        }
+
+        // Periodic background refreshes
+        if self.last_codex_refresh.elapsed() >= Duration::from_secs(300) {
+            self.last_codex_refresh = Instant::now();
+            self.trigger_codex_refresh();
+        }
+        if self.last_agy_refresh.elapsed() >= Duration::from_secs(300) {
+            self.last_agy_refresh = Instant::now();
+            self.trigger_antigravity_refresh();
+        }
+        let weather_secs = self.weather_cfg.refresh_minutes.max(1) * 60;
+        if self.last_weather_refresh.elapsed() >= Duration::from_secs(weather_secs) {
+            self.last_weather_refresh = Instant::now();
+            self.trigger_weather_refresh();
+        }
+
+        // Sample live network transfer rates when Network panel is open
+        if self.active_panel.as_deref() == Some("network") && !self.network.interface_name.is_empty()
+        {
+            if let Some((rx, tx)) = read_interface_bytes(&self.network.interface_name) {
+                self.network.rx_bytes = rx;
+                self.network.tx_bytes = tx;
+                let now = Instant::now();
+                if let Some((ref prev_if, prx, ptx, prev_t)) = self.last_net_bytes {
+                    if prev_if == &self.network.interface_name {
+                        let dt = now.duration_since(prev_t).as_secs_f64().max(0.1);
+                        self.network.download_bps = rx.saturating_sub(prx) as f64 / dt;
+                        self.network.upload_bps = tx.saturating_sub(ptx) as f64 / dt;
+                    }
+                }
+                self.last_net_bytes = Some((self.network.interface_name.clone(), rx, tx, now));
+            }
+        }
+
+        updates
+    }
+
+    fn current_bar_line(&self, module: &str) -> Option<String> {
+        let active = self.active_panel.as_deref();
+        match module {
+            "clock" => Some(self.clock_bar.clone()),
+            "weather" => Some(weather_bar_line(
+                &self.weather,
+                self.is_imperial(),
+                active == Some("weather"),
+            )),
+            "audio" => Some(self.audio.to_bar_line(active == Some("audio"))),
+            "network" => Some(self.network.to_bar_line(active == Some("network"))),
+            "codex" => Some(self.codex.to_bar_line()),
+            "antigravity-gemini" => Some(self.antigravity_gemini.to_bar_line()),
+            "antigravity-claude" => Some(self.antigravity_claude.to_bar_line()),
+            _ => None,
+        }
+    }
+
+    fn active_panel(&self) -> Option<(String, PopupGeometry)> {
+        self.active_panel
+            .as_ref()
+            .map(|id| (id.clone(), self.geometry_for(id)))
+    }
+
+    fn close_panel(&mut self) -> Vec<(String, String)> {
+        if self.active_panel.is_none() {
+            return Vec::new();
+        }
+        self.active_panel = None;
+        self.weather_ui.editing_location = false;
+        self.clock_ui.editing_life = false;
+        self.network_ui.password_ssid = None;
+        self.network_ui.password_input.clear();
+        self.all_active_bar_updates()
+    }
+}
+
+impl App for OmarchyDaemonApp {
+    fn ui(&mut self, ui: &mut Ui<'_>) {
+        let Some(panel_id) = self.active_panel.clone() else {
+            return;
+        };
+
+        let editing_text = self.weather_ui.editing_location
+            || self.clock_ui.editing_life
+            || self.network_ui.password_ssid.is_some();
+
+        if ui.key_pressed(Key::Escape) {
+            if editing_text {
+                self.weather_ui.editing_location = false;
+                self.clock_ui.editing_life = false;
+                self.network_ui.password_ssid = None;
+            } else {
+                let _ = self.close_panel();
+            }
+            return;
+        }
+        if !editing_text && ui.key_pressed(Key::Tab) {
+            self.switch_panel(1);
+            return;
+        }
+
+        // Panel-specific keyboard shortcuts when not typing in an input
+        if !editing_text {
+            match panel_id.as_str() {
+                "clock" => {
+                    if ui.key_pressed(Key::Left) {
+                        let (y, m) = step_month(self.clock_ui.view_year, self.clock_ui.view_month, -1);
+                        self.clock_ui.view_year = y;
+                        self.clock_ui.view_month = m;
+                    } else if ui.key_pressed(Key::Right) {
+                        let (y, m) = step_month(self.clock_ui.view_year, self.clock_ui.view_month, 1);
+                        self.clock_ui.view_year = y;
+                        self.clock_ui.view_month = m;
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let geom = self.geometry_for(&panel_id);
+        let shadow_ext = self.theme.popup_shadow_extent() as f32;
+        let shadow_top = self.theme.popup_shadow_top().max(0) as f32;
+        let (pad_left, pad_right) = match geom.align {
+            PopupAlign::Center => (shadow_ext, shadow_ext),
+            PopupAlign::Right => (shadow_ext, self.theme.gaps_out),
+        };
+        let radius = self.theme.window_corner_radius;
+        let shadow_color = self.theme.popup_shadow_color;
+        let theme = self.theme.clone();
+        let card_w = geom.card_width as f32;
+        let card_h = geom.card_height as f32;
+
+        let (card_hovered, outer_resp) = ui
+            .container(
+                Style::column()
+                    .w(Sizing::FILL)
+                    .h(Sizing::FILL)
+                    .pt(shadow_top)
+                    .pl(pad_left)
+                    .pr(pad_right),
+            )
+            .children_with_response(|ui| {
+                let (_, card_resp) = ui
+                    .container(
+                        Style::stack()
+                            .w(card_w)
+                            .h(card_h)
+                            .rounded(radius)
+                            .shadow(
+                                theme.popup_shadow_softness,
+                                theme.popup_shadow_offset_y,
+                                shadow_color,
+                            ),
+                    )
+                    .children_with_response(|ui| {
+                        // Layer 1: Exact 4th-order superellipse fill + 1px accent border
+                        waybar_ui::widgets::paint_superellipse_card(ui, card_w, card_h, &theme);
+
+                        // Layer 2: Panel content on top
+                        ui.container(Style::column().w(card_w).h(card_h).p(14.0))
+                            .children(|ui| match panel_id.as_str() {
+                        "codex" => match render_quota_panel(ui, &theme, &self.codex) {
+                            QuotaUiAction::Refresh => self.trigger_codex_refresh(),
+                            QuotaUiAction::Close => {
+                                let _ = self.close_panel();
+                            }
+                            QuotaUiAction::None => {}
+                        },
+                        "antigravity-gemini" => {
+                            match render_quota_panel(ui, &theme, &self.antigravity_gemini) {
+                                QuotaUiAction::Refresh => self.trigger_antigravity_refresh(),
+                                QuotaUiAction::Close => {
+                                    let _ = self.close_panel();
+                                }
+                                QuotaUiAction::None => {}
+                            }
+                        }
+                        "antigravity-claude" => {
+                            match render_quota_panel(ui, &theme, &self.antigravity_claude) {
+                                QuotaUiAction::Refresh => self.trigger_antigravity_refresh(),
+                                QuotaUiAction::Close => {
+                                    let _ = self.close_panel();
+                                }
+                                QuotaUiAction::None => {}
+                            }
+                        }
+                        "weather" => {
+                            let imperial = self.is_imperial();
+                            let auto_loc = self.weather_loc.name.is_empty()
+                                && self.weather_loc.latitude.is_none();
+                            match render_weather_panel(
+                                ui,
+                                &theme,
+                                &self.weather,
+                                imperial,
+                                auto_loc,
+                                &mut self.weather_ui,
+                            ) {
+                                WeatherUiAction::Refresh => self.trigger_weather_refresh(),
+                                WeatherUiAction::ToggleUnit => {
+                                    self.weather_cfg.unit = if imperial {
+                                        "metric".to_string()
+                                    } else {
+                                        "imperial".to_string()
+                                    };
+                                    save_weather_config(&self.weather_cfg);
+                                }
+                                WeatherUiAction::Search(q) => {
+                                    let tx = self.tx.clone();
+                                    thread::spawn(move || {
+                                        let res = search_cities(&q);
+                                        let _ = tx.send(BackendEvent::WeatherSearch(q, res));
+                                    });
+                                }
+                                WeatherUiAction::SelectCity(city) => {
+                                    self.weather_loc = SavedLocation {
+                                        name: city.name,
+                                        latitude: Some(city.latitude),
+                                        longitude: Some(city.longitude),
+                                    };
+                                    save_location(&self.weather_loc);
+                                    self.trigger_weather_refresh();
+                                }
+                                WeatherUiAction::AutoLocate => {
+                                    self.weather_loc = SavedLocation::default();
+                                    save_location(&self.weather_loc);
+                                    self.trigger_weather_refresh();
+                                }
+                                WeatherUiAction::None => {}
+                            }
+                        }
+                        "clock" => {
+                            match render_clock_panel(
+                                ui,
+                                &theme,
+                                &self.config.clock,
+                                &mut self.clock_ui,
+                            ) {
+                                ClockUiAction::ToggleWeekStart => {
+                                    self.config.clock.week_start_day = if self
+                                        .config
+                                        .clock
+                                        .week_start_day
+                                        .eq_ignore_ascii_case("sunday")
+                                    {
+                                        "monday".to_string()
+                                    } else {
+                                        "sunday".to_string()
+                                    };
+                                    save_config(&self.config);
+                                }
+                                ClockUiAction::SaveLife {
+                                    birth_year,
+                                    life_expectancy,
+                                } => {
+                                    self.config.clock.birth_year = birth_year;
+                                    self.config.clock.life_expectancy = life_expectancy;
+                                    save_config(&self.config);
+                                }
+                                ClockUiAction::None => {}
+                            }
+                        }
+                        "audio" => match render_audio_panel(ui, &theme, &mut self.audio) {
+                            AudioUiAction::ToggleAllMuted => {
+                                let audible = self.audio.any_audible();
+                                let tx = self.tx.clone();
+                                thread::spawn(move || {
+                                    toggle_all_muted(audible);
+                                    let _ = tx.send(BackendEvent::Audio(query_audio_snapshot()));
+                                });
+                            }
+                            AudioUiAction::ToggleOutputMute => {
+                                let tx = self.tx.clone();
+                                thread::spawn(move || {
+                                    toggle_output_mute();
+                                    let _ = tx.send(BackendEvent::Audio(query_audio_snapshot()));
+                                });
+                            }
+                            AudioUiAction::SetOutputVolume(v) => {
+                                thread::spawn(move || set_output_volume(v));
+                            }
+                            AudioUiAction::SetDefaultSink(name) => {
+                                let tx = self.tx.clone();
+                                thread::spawn(move || {
+                                    set_default_sink(&name);
+                                    let _ = tx.send(BackendEvent::Audio(query_audio_snapshot()));
+                                });
+                            }
+                            AudioUiAction::ToggleInputMute => {
+                                let tx = self.tx.clone();
+                                thread::spawn(move || {
+                                    toggle_input_mute();
+                                    let _ = tx.send(BackendEvent::Audio(query_audio_snapshot()));
+                                });
+                            }
+                            AudioUiAction::SetInputVolume(v) => {
+                                thread::spawn(move || set_input_volume(v));
+                            }
+                            AudioUiAction::SetDefaultSource(name) => {
+                                let tx = self.tx.clone();
+                                thread::spawn(move || {
+                                    set_default_source(&name);
+                                    let _ = tx.send(BackendEvent::Audio(query_audio_snapshot()));
+                                });
+                            }
+                            AudioUiAction::ToggleStreamMute(id) => {
+                                let tx = self.tx.clone();
+                                thread::spawn(move || {
+                                    toggle_stream_mute(id);
+                                    let _ = tx.send(BackendEvent::Audio(query_audio_snapshot()));
+                                });
+                            }
+                            AudioUiAction::SetStreamVolume(id, v) => {
+                                thread::spawn(move || set_stream_volume(id, v));
+                            }
+                            AudioUiAction::None => {}
+                        },
+                        "network" => {
+                            match render_network_panel(
+                                ui,
+                                &theme,
+                                &self.network,
+                                &mut self.network_ui,
+                            ) {
+                                NetworkUiAction::ToggleWifi => {
+                                    let enabled = self.network.wifi_enabled;
+                                    let tx = self.tx.clone();
+                                    thread::spawn(move || {
+                                        toggle_wifi(enabled);
+                                        let _ = tx.send(BackendEvent::Network(
+                                            query_network_snapshot(true),
+                                        ));
+                                    });
+                                }
+                                NetworkUiAction::Rescan => {
+                                    self.network.scanning = true;
+                                    let tx = self.tx.clone();
+                                    thread::spawn(move || {
+                                        rescan_wifi();
+                                        let _ = tx.send(BackendEvent::Network(
+                                            query_network_snapshot(true),
+                                        ));
+                                    });
+                                }
+                                NetworkUiAction::Connect { ssid, password } => {
+                                    self.network.status_message.clear();
+                                    let tx = self.tx.clone();
+                                    thread::spawn(move || {
+                                        if let Err(e) = connect_wifi(&ssid, password.as_deref()) {
+                                            let _ = tx.send(BackendEvent::NetworkError(e));
+                                        }
+                                        let _ = tx.send(BackendEvent::Network(
+                                            query_network_snapshot(true),
+                                        ));
+                                    });
+                                }
+                                NetworkUiAction::Disconnect => {
+                                    let iface = self.network.interface_name.clone();
+                                    let tx = self.tx.clone();
+                                    thread::spawn(move || {
+                                        disconnect_wifi(&iface);
+                                        let _ = tx.send(BackendEvent::Network(
+                                            query_network_snapshot(true),
+                                        ));
+                                    });
+                                }
+                                NetworkUiAction::Forget(ssid) => {
+                                    let tx = self.tx.clone();
+                                    thread::spawn(move || {
+                                        forget_network(&ssid);
+                                        let _ = tx.send(BackendEvent::Network(
+                                            query_network_snapshot(true),
+                                        ));
+                                    });
+                                }
+                                NetworkUiAction::CopyText(text) => {
+                                    copy_to_clipboard(&text);
+                                }
+                                NetworkUiAction::None => {}
+                            }
+                        }
+                        _ => {}
+                    });
+                    });
+                card_resp.hovered()
+            });
+
+        if outer_resp.clicked() && !card_hovered {
+            let _ = self.close_panel();
+        }
+    }
+}

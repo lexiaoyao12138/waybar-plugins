@@ -1,0 +1,15 @@
+[package]
+name = "waybar-backends"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+ureq.workspace = true
+waybar-ipc = { path = "../waybar-ipc" }
+
+[build-dependencies]
+cc = "1"

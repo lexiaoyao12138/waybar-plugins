@@ -1,0 +1,15 @@
+[package]
+name = "omarchy-waybar"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+waybar-ipc = { path = "../waybar-ipc" }
+waybar-backends = { path = "../waybar-backends" }
+waybar-ui = { path = "../waybar-ui" }
+cpui.workspace = true
+calloop.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true

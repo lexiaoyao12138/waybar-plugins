@@ -1,0 +1,239 @@
+use cpui::{Sizing, Style, Ui};
+use waybar_backends::audio::AudioSnapshot;
+use waybar_ui::theme::{OmarchyTheme, with_alpha};
+use waybar_ui::widgets::{panel_section_header, panel_separator, panel_slider, panel_toggle};
+
+pub enum AudioUiAction {
+    None,
+    ToggleAllMuted,
+    ToggleOutputMute,
+    SetOutputVolume(f32),
+    SetDefaultSink(String),
+    ToggleInputMute,
+    SetInputVolume(f32),
+    SetDefaultSource(String),
+    ToggleStreamMute(u32),
+    SetStreamVolume(u32, f32),
+}
+
+fn volume_status_label(volume: f32, muted: bool) -> &'static str {
+    if muted || volume <= 0.001 {
+        "已静音"
+    } else if volume < 0.34 {
+        "低音量"
+    } else if volume < 0.70 {
+        "中等音量"
+    } else {
+        "高音量"
+    }
+}
+
+/// 1:1 replica of `plugins/audio/qml/Panel.qml`.
+pub fn render_audio_panel(
+    ui: &mut Ui<'_>,
+    theme: &OmarchyTheme,
+    snap: &mut AudioSnapshot,
+) -> AudioUiAction {
+    let mut action = AudioUiAction::None;
+    let fg = theme.foreground;
+    let muted_14 = theme.fg_darker(1.4);
+
+    ui.scroll().w_fill().h_fill().children(|ui| {
+        ui.column().w_fill().gap(14.0).children(|ui| {
+            // Hero: 26px icon + Title ("音频") + subtitle + ToggleSwitch on right
+            ui.row().w_fill().gap(14.0).items_center().children(|ui| {
+                ui.text(snap.output_icon())
+                    .text_size(26.0)
+                    .text_color(if snap.output_muted {
+                        with_alpha(fg, 0.5)
+                    } else {
+                        fg
+                    });
+                ui.column().gap(2.0).children(|ui| {
+                    ui.text("音频").text_size(15.0).font_bold().text_color(fg);
+                    ui.text(volume_status_label(snap.output_volume, snap.output_muted))
+                        .text_size(11.0)
+                        .font_bold()
+                        .text_color(muted_14);
+                });
+                ui.spacer();
+                let mut audible = snap.any_audible();
+                if panel_toggle(ui, &mut audible, "") {
+                    action = AudioUiAction::ToggleAllMuted;
+                }
+            });
+
+            panel_separator(ui, theme);
+
+            // Output section: header + right-aligned percentage, full-width slider, sharp sink rows
+            ui.column().w_fill().gap(6.0).children(|ui| {
+                ui.row().w_fill().items_center().children(|ui| {
+                    panel_section_header(ui, theme, "输出");
+                    ui.spacer();
+                    let (_, pct_resp) = ui
+                        .container(Style::row().px(4.0))
+                        .hover(|s| s.bg(theme.hover_fill()))
+                        .children_with_response(|ui| {
+                            ui.text(format!("{}%", (snap.output_volume * 100.0).round() as i32))
+                                .text_size(11.0)
+                                .font_bold()
+                                .tabular_nums(true)
+                                .text_color(if snap.output_muted {
+                                    with_alpha(muted_14, 0.5)
+                                } else {
+                                    muted_14
+                                });
+                        });
+                    if pct_resp.clicked() {
+                        action = AudioUiAction::ToggleOutputMute;
+                    }
+                });
+
+                let max_out = snap.output_volume.max(1.0);
+                let mut v = snap.output_volume;
+                if panel_slider(ui, &mut v, 0.0, max_out) {
+                    snap.output_volume = v;
+                    action = AudioUiAction::SetOutputVolume(v);
+                }
+
+                for sink in &snap.sinks {
+                    let bg = if sink.is_default {
+                        theme.selected_fill()
+                    } else {
+                        with_alpha(fg, 0.0)
+                    };
+                    let (_, resp) = ui
+                        .container(
+                            Style::row()
+                                .w(Sizing::FILL)
+                                .px(10.0)
+                                .py(6.0)
+                                .gap(8.0)
+                                .items_center()
+                                .bg(bg),
+                        )
+                        .hover(|s| s.bg(theme.hover_fill()))
+                        .children_with_response(|ui| {
+                            ui.text(if sink.is_default { "󰄬" } else { " " })
+                                .text_size(12.0)
+                                .text_color(theme.accent);
+                            ui.text(&sink.description)
+                                .text_size(12.0)
+                                .truncate()
+                                .text_color(fg);
+                        });
+                    if resp.clicked() && !sink.is_default {
+                        action = AudioUiAction::SetDefaultSink(sink.name.clone());
+                    }
+                }
+            });
+
+            // Input section
+            if snap.has_input || !snap.sources.is_empty() {
+                panel_separator(ui, theme);
+                ui.column().w_fill().gap(6.0).children(|ui| {
+                    ui.row().w_fill().items_center().children(|ui| {
+                        panel_section_header(ui, theme, "输入");
+                        ui.spacer();
+                        let (_, pct_resp) = ui
+                            .container(Style::row().px(4.0))
+                            .hover(|s| s.bg(theme.hover_fill()))
+                            .children_with_response(|ui| {
+                                ui.text(format!("{}%", (snap.input_volume * 100.0).round() as i32))
+                                    .text_size(11.0)
+                                    .font_bold()
+                                    .tabular_nums(true)
+                                    .text_color(if snap.input_muted {
+                                        with_alpha(muted_14, 0.5)
+                                    } else {
+                                        muted_14
+                                    });
+                            });
+                        if pct_resp.clicked() {
+                            action = AudioUiAction::ToggleInputMute;
+                        }
+                    });
+
+                    let max_in = snap.input_volume.max(1.0);
+                    let mut v = snap.input_volume;
+                    if panel_slider(ui, &mut v, 0.0, max_in) {
+                        snap.input_volume = v;
+                        action = AudioUiAction::SetInputVolume(v);
+                    }
+
+                    for src in &snap.sources {
+                        let bg = if src.is_default {
+                            theme.selected_fill()
+                        } else {
+                            with_alpha(fg, 0.0)
+                        };
+                        let (_, resp) = ui
+                            .container(
+                                Style::row()
+                                    .w(Sizing::FILL)
+                                    .px(10.0)
+                                    .py(6.0)
+                                    .gap(8.0)
+                                    .items_center()
+                                    .bg(bg),
+                            )
+                            .hover(|s| s.bg(theme.hover_fill()))
+                            .children_with_response(|ui| {
+                                ui.text(if src.is_default { "󰄬" } else { " " })
+                                    .text_size(12.0)
+                                    .text_color(theme.accent);
+                                ui.text(&src.description)
+                                    .text_size(12.0)
+                                    .truncate()
+                                    .text_color(fg);
+                            });
+                        if resp.clicked() && !src.is_default {
+                            action = AudioUiAction::SetDefaultSource(src.name.clone());
+                        }
+                    }
+                });
+            }
+
+            // Per-app streams
+            if !snap.streams.is_empty() {
+                panel_separator(ui, theme);
+                ui.column().w_fill().gap(10.0).children(|ui| {
+                    panel_section_header(ui, theme, "应用");
+                    for st in &mut snap.streams {
+                        ui.column().w_fill().gap(4.0).children(|ui| {
+                            ui.row().w_fill().items_center().children(|ui| {
+                                ui.text(&st.name).text_size(12.0).truncate().text_color(fg);
+                                ui.spacer();
+                                let (_, pct_resp) = ui
+                                    .container(Style::row().px(4.0))
+                                    .hover(|s| s.bg(theme.hover_fill()))
+                                    .children_with_response(|ui| {
+                                        ui.text(format!("{}%", (st.volume * 100.0).round() as i32))
+                                            .text_size(11.0)
+                                            .font_bold()
+                                            .tabular_nums(true)
+                                            .text_color(if st.muted {
+                                                with_alpha(muted_14, 0.5)
+                                            } else {
+                                                muted_14
+                                            });
+                                    });
+                                if pct_resp.clicked() {
+                                    action = AudioUiAction::ToggleStreamMute(st.id);
+                                }
+                            });
+                            let max_st = st.volume.max(1.0);
+                            let mut v = st.volume;
+                            if panel_slider(ui, &mut v, 0.0, max_st) {
+                                st.volume = v;
+                                action = AudioUiAction::SetStreamVolume(st.id, v);
+                            }
+                        });
+                    }
+                });
+            }
+        });
+    });
+
+    action
+}

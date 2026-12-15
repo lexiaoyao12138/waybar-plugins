@@ -1,0 +1,14 @@
+[package]
+name = "waybar-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cpui.workspace = true
+serde_json.workspace = true
+smithay-client-toolkit.workspace = true
+wayland-client.workspace = true
+calloop.workspace = true
+waybar-ipc = { path = "../waybar-ipc" }
+waybar-backends = { path = "../waybar-backends" }
