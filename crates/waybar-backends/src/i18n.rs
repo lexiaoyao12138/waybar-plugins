@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::env;
 use std::sync::OnceLock;
 
-const EN_JSON: &str = include_str!("../../../omarchy-source/default/i18n/en/shell.json");
-const ZH_CN_JSON: &str = include_str!("../../../omarchy-source/default/i18n/zh-CN/shell.json");
+const EN_JSON: &str = include_str!("../i18n/en/shell.json");
+const ZH_CN_JSON: &str = include_str!("../i18n/zh-CN/shell.json");
 
 struct I18nStore {
     is_zh: bool,

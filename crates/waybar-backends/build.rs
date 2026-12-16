@@ -1,5 +1,5 @@
 fn main() {
-    let sxtwl_dir = "../../plugins/clock/src/third_party/sxtwl";
+    let sxtwl_dir = "third_party/sxtwl";
     let sources = [
         "src/sxtwl_ffi.cpp",
         &format!("{sxtwl_dir}/day.cpp"),

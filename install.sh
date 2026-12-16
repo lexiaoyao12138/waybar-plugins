@@ -16,7 +16,7 @@ echo "[2/5] Installing binary and licenses..."
 install -d "$BIN_DIR" "$SYSTEMD_DIR"
 install -m 0755 "$ROOT_DIR/target/release/omarchy-waybar" "$BIN_DIR/omarchy-waybar.new"
 mv "$BIN_DIR/omarchy-waybar.new" "$BIN_DIR/omarchy-waybar"
-install -D -m 0644 "$ROOT_DIR/plugins/clock/src/third_party/sxtwl/LICENSE" "$SHARE_DIR/licenses/sxtwl/LICENSE"
+install -D -m 0644 "$ROOT_DIR/crates/waybar-backends/third_party/sxtwl/LICENSE" "$SHARE_DIR/licenses/sxtwl/LICENSE"
 
 echo "[3/5] Installing systemd user service..."
 install -m 0644 "$ROOT_DIR/systemd/omarchy-waybar.service" "$SYSTEMD_DIR/omarchy-waybar.service"
