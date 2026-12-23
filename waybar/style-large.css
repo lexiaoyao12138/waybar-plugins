@@ -6,7 +6,6 @@
 #workspaces button { padding: 0 8px; min-width: 12px; }
 #cpu, #battery, #pulseaudio, #custom-audio, #custom-omarchy, #custom-update { min-width: 16px; margin: 0 10px; }
 #tray { margin-right: 21px; }
-#bluetooth { margin-right: 23px; }
 #network, #custom-network { min-width: 16px; margin-right: 17px; }
 #custom-expand-icon { margin-right: 24px; }
 #clock, #custom-clock { margin-left: 12px; padding: 0 10px; }
@@ -20,6 +19,7 @@ window#waybar {
 window#waybar * { background-color: transparent; background-image: none; box-shadow: none; }
 
 #custom-clock,
+#custom-bluetooth,
 #custom-network,
 #custom-audio {
   color: #a9b1d6;
@@ -27,12 +27,14 @@ window#waybar * { background-color: transparent; background-image: none; box-sha
 }
 
 #custom-clock:hover,
+#custom-bluetooth:hover,
 #custom-network:hover,
 #custom-audio:hover {
   color: #c0caf5;
 }
 
 #custom-clock.active,
+#custom-bluetooth.active,
 #custom-network.active,
 #custom-audio.active {
   color: #7aa2f7;

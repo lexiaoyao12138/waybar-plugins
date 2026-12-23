@@ -34,7 +34,7 @@ window#waybar > box { background: transparent; }
     box-shadow: inset 0 -1px rgba(255,255,255,0.10);
 }
 #workspaces button:hover { background: rgba(255,255,255,0.10); }
-#custom-omarchy, #window, #custom-clock, #tray, #bluetooth, #custom-network,
+#custom-omarchy, #window, #custom-clock, #tray, #custom-bluetooth, #custom-network,
 #custom-audio, #custom-expand-icon, #custom-power,
 #lexiaoyao-cpu, #lexiaoyao-memory, #lexiaoyao-disk {
     background: transparent;
@@ -49,19 +49,19 @@ window#waybar > box { background: transparent; }
     font-size: 14px;
     color: #e1e3ea;
 }
-#custom-expand-icon, #custom-network, #bluetooth, #custom-audio, #custom-power {
+#custom-expand-icon, #custom-network, #custom-bluetooth, #custom-audio, #custom-power {
     font-family: "FontAwesome", "JetBrainsMono Nerd Font Propo", "SF Pro Display";
     font-weight: normal;
     font-size: 15px;
 }
 #custom-clock:hover, #custom-omarchy:hover, #custom-audio:hover, #custom-network:hover,
-#bluetooth:hover, #custom-power:hover, #custom-expand-icon:hover {
+#custom-bluetooth:hover, #custom-power:hover, #custom-expand-icon:hover {
     background: rgba(255,255,255,0.10);
 }
 #lexiaoyao-cpu.warning, #lexiaoyao-memory.warning, #lexiaoyao-disk.warning { color: #f0c483; }
 #lexiaoyao-cpu.critical, #lexiaoyao-memory.critical, #lexiaoyao-disk.critical { color: #ff8585; }
 #lexiaoyao-cpu.unavailable, #lexiaoyao-memory.unavailable, #lexiaoyao-disk.unavailable { color: #858996; }
-#custom-network.disconnected, #custom-audio.muted, #bluetooth.off, #bluetooth.disabled { color: #9195a1; }
+#custom-network.disconnected, #custom-audio.muted, #custom-bluetooth.off { color: #9195a1; }
 /* Match the outer corners of the local Niri panels, including GTK's decoration. */
 tooltip, tooltip decoration, tooltip.csd decoration {
     border-radius: 18px;
@@ -93,7 +93,7 @@ menuitem:hover { background: rgba(255,255,255,0.10); }
 /* Ink bounds define module width. Exactly 8 logical px between visible contents.
    Do not add per-module horizontal padding/min-width to this strip. */
 .modules-right > widget > *,
-#tray, #bluetooth, #custom-network, #custom-audio, #custom-power,
+#tray, #custom-bluetooth, #custom-network, #custom-audio, #custom-power,
 #lexiaoyao-cpu, #lexiaoyao-memory, #lexiaoyao-disk,
 #lexiaoyao-net-up, #lexiaoyao-net-down {
   margin: 0; padding: 0; min-width: 0; min-height: 0;

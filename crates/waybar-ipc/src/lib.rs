@@ -12,6 +12,7 @@ use serde_json::json;
 pub const VALID_MODULES: &[&str] = &[
     "clock",
     "audio",
+    "bluetooth",
     "network",
     "weather",
     "codex",

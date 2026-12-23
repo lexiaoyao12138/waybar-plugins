@@ -2819,6 +2819,7 @@ dependencies = [
  "serde_json",
  "ureq",
  "waybar-ipc",
+ "zbus",
 ]
 
 [[package]]

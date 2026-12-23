@@ -37,7 +37,8 @@ fn main() {
             "watch" => {
                 if args.len() < 3 {
                     eprintln!(
-                        "Usage: omarchy-waybar watch <clock|audio|network|weather|codex|antigravity-gemini|antigravity-claude>"
+                        "Usage: omarchy-waybar watch <{}>",
+                        waybar_ipc::VALID_MODULES.join("|")
                     );
                     std::process::exit(2);
                 }

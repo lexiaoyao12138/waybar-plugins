@@ -12,6 +12,7 @@ use waybar_backends::audio::{
     set_output_volume, set_stream_volume, step_output_volume, toggle_all_muted, toggle_input_mute,
     toggle_output_mute, toggle_stream_mute,
 };
+use waybar_backends::bluetooth::{BluetoothAction, BluetoothMonitor, BluetoothSnapshot, Power};
 use waybar_backends::clock::{cycle_clock_format, format_clock_bar_line, step_month};
 use waybar_backends::config::{
     AppConfig, copy_to_clipboard, exec_detached, load_config, save_config,
@@ -31,6 +32,9 @@ use waybar_backends::weather::{
 use waybar_ui::{DaemonApp, OmarchyTheme, PopupAlign, PopupGeometry};
 
 use crate::panels::audio::{AudioUiAction, render_audio_panel};
+use crate::panels::bluetooth::{
+    BluetoothUiAction, BluetoothUiState, bluetooth_panel_height, render_bluetooth_panel,
+};
 use crate::panels::clock::{ClockUiAction, ClockUiState, render_clock_panel};
 use crate::panels::network::{NetworkUiAction, NetworkUiState, render_network_panel};
 use crate::panels::quota::{QuotaUiAction, quota_panel_height, render_quota_panel};
@@ -42,6 +46,8 @@ pub enum BackendEvent {
     Weather(Result<WeatherReport, String>),
     WeatherSearch(String, Result<Vec<CitySuggestion>, String>),
     Audio(AudioSnapshot),
+    Bluetooth(BluetoothSnapshot),
+    BluetoothDone(BluetoothAction, bool),
     Network(NetworkSnapshot),
     NetworkError(String),
 }
@@ -70,6 +76,9 @@ pub struct OmarchyDaemonApp {
     last_weather_refresh: Instant,
 
     audio: AudioSnapshot,
+    bluetooth: BluetoothSnapshot,
+    bluetooth_ui: BluetoothUiState,
+    bluetooth_monitor: BluetoothMonitor,
     network: NetworkSnapshot,
     network_ui: NetworkUiState,
     last_net_bytes: Option<(String, u64, u64, Instant)>,
@@ -82,6 +91,10 @@ impl OmarchyDaemonApp {
         let weather_loc = load_location();
         let weather_cfg = load_weather_config();
         let now = Instant::now();
+        let bt_tx = tx.clone();
+        let bluetooth_monitor = BluetoothMonitor::start(move |snapshot| {
+            bt_tx.send(BackendEvent::Bluetooth(snapshot)).is_ok()
+        });
 
         let app = Self {
             theme,
@@ -102,6 +115,9 @@ impl OmarchyDaemonApp {
             weather_ui: WeatherUiState::default(),
             last_weather_refresh: now,
             audio: AudioSnapshot::default(),
+            bluetooth: BluetoothSnapshot::default(),
+            bluetooth_ui: BluetoothUiState::default(),
+            bluetooth_monitor,
             network: NetworkSnapshot::default(),
             network_ui: NetworkUiState::default(),
             last_net_bytes: None,
@@ -202,6 +218,29 @@ impl OmarchyDaemonApp {
         });
     }
 
+    fn run_bluetooth_action(&mut self, action: BluetoothAction) {
+        if !self.bluetooth_ui.start(&action) {
+            return;
+        }
+        let tx = self.tx.clone();
+        thread::spawn(move || {
+            let result = action.run();
+            if let Err(err) = &result {
+                eprintln!("蓝牙操作失败：{err}");
+            }
+            let _ = tx.send(BackendEvent::BluetoothDone(action, result.is_ok()));
+        });
+    }
+
+    fn set_active_panel(&mut self, panel: Option<&str>) {
+        let bluetooth_open = panel == Some("bluetooth");
+        if bluetooth_open != (self.active_panel.as_deref() == Some("bluetooth")) {
+            self.bluetooth_ui.reset();
+            self.bluetooth_monitor.set_scanning(bluetooth_open);
+        }
+        self.active_panel = panel.map(str::to_owned);
+    }
+
     fn is_imperial(&self) -> bool {
         self.weather_cfg.unit.eq_ignore_ascii_case("imperial")
     }
@@ -242,6 +281,11 @@ impl OmarchyDaemonApp {
                     align: PopupAlign::Right,
                 }
             }
+            "bluetooth" => PopupGeometry {
+                card_width: 380,
+                card_height: bluetooth_panel_height(&self.bluetooth),
+                align: PopupAlign::Right,
+            },
             "network" => {
                 let h = if !self.network.wifi_station_available {
                     if self.network.interface_name.is_empty() { 96 } else { 156 }
@@ -272,22 +316,13 @@ impl OmarchyDaemonApp {
     }
 
     fn open_or_toggle_panel(&mut self, name: &str, toggle: bool) -> Vec<(String, String)> {
-        const VALID: &[&str] = &[
-            "clock",
-            "weather",
-            "network",
-            "audio",
-            "codex",
-            "antigravity-gemini",
-            "antigravity-claude",
-        ];
-        if !VALID.contains(&name) {
+        if !waybar_ipc::VALID_MODULES.contains(&name) {
             return Vec::new();
         }
         if toggle && self.active_panel.as_deref() == Some(name) {
             return self.close_panel();
         }
-        self.active_panel = Some(name.to_string());
+        self.set_active_panel(Some(name));
         match name {
             "clock" => {
                 let today = Local::now().date_naive();
@@ -303,7 +338,7 @@ impl OmarchyDaemonApp {
     }
 
     fn switch_panel(&mut self, dir: i32) {
-        const ORDER: &[&str] = &["clock", "weather", "network", "audio"];
+        const ORDER: &[&str] = &["clock", "weather", "bluetooth", "network", "audio"];
         let next = match self
             .active_panel
             .as_deref()
@@ -331,6 +366,10 @@ impl OmarchyDaemonApp {
             (
                 "audio".to_string(),
                 self.audio.to_bar_line(active == Some("audio")),
+            ),
+            (
+                "bluetooth".to_string(),
+                self.bluetooth.to_bar_line(active == Some("bluetooth")),
             ),
             (
                 "network".to_string(),
@@ -378,6 +417,13 @@ impl DaemonApp for OmarchyDaemonApp {
                     step_output_volume(cur, delta);
                     let _ = tx.send(BackendEvent::Audio(query_audio_snapshot()));
                 });
+                Vec::new()
+            }
+            "bluetooth-toggle-power" => {
+                if matches!(self.bluetooth.power, Power::On | Power::Off) {
+                    let enabled = self.bluetooth.power == Power::Off;
+                    self.run_bluetooth_action(BluetoothAction::Power(enabled));
+                }
                 Vec::new()
             }
             "network-toggle-wifi" => {
@@ -492,6 +538,22 @@ impl DaemonApp for OmarchyDaemonApp {
                         .to_bar_line(self.active_panel.as_deref() == Some("audio")),
                 )]
             }
+            BackendEvent::Bluetooth(snap) => {
+                let changed = self.bluetooth.power != snap.power
+                    || self.bluetooth.connected_count() != snap.connected_count();
+                self.bluetooth_ui.sync_devices(&snap.devices);
+                self.bluetooth = snap;
+                if !changed {
+                    return Vec::new();
+                }
+                let active = self.active_panel.as_deref() == Some("bluetooth");
+                vec![("bluetooth".to_string(), self.bluetooth.to_bar_line(active))]
+            }
+            BackendEvent::BluetoothDone(action, success) => {
+                self.bluetooth_ui.finish(&action, success);
+                self.bluetooth_monitor.refresh();
+                Vec::new()
+            }
             BackendEvent::Network(mut snap) => {
                 snap.download_bps = self.network.download_bps;
                 snap.upload_bps = self.network.upload_bps;
@@ -510,7 +572,14 @@ impl DaemonApp for OmarchyDaemonApp {
     }
 
     fn popup_needs_redraw(&self, event: Option<&Self::Event>) -> bool {
-        if self.active_panel.as_deref() != Some("codex") {
+        let active = self.active_panel.as_deref();
+        if matches!(event, Some(BackendEvent::Bluetooth(_) | BackendEvent::BluetoothDone(..))) {
+            return active == Some("bluetooth");
+        }
+        if active == Some("bluetooth") {
+            return false;
+        }
+        if active != Some("codex") {
             return true;
         }
         if let Some(event) = event {
@@ -580,6 +649,7 @@ impl DaemonApp for OmarchyDaemonApp {
                 active == Some("weather"),
             )),
             "audio" => Some(self.audio.to_bar_line(active == Some("audio"))),
+            "bluetooth" => Some(self.bluetooth.to_bar_line(active == Some("bluetooth"))),
             "network" => Some(self.network.to_bar_line(active == Some("network"))),
             "codex" => Some(self.codex.to_bar_line()),
             "antigravity-gemini" => Some(self.antigravity_gemini.to_bar_line()),
@@ -598,7 +668,7 @@ impl DaemonApp for OmarchyDaemonApp {
         if self.active_panel.is_none() {
             return Vec::new();
         }
-        self.active_panel = None;
+        self.set_active_panel(None);
         self.weather_ui.editing_location = false;
         self.clock_ui.editing_life = false;
         self.network_ui.password_ssid = None;
@@ -618,6 +688,10 @@ impl App for OmarchyDaemonApp {
             || self.network_ui.password_ssid.is_some();
 
         if ui.key_pressed(Key::Escape) {
+            if self.bluetooth_ui.cancel_forget() {
+                ui.request_repaint();
+                return;
+            }
             if editing_text {
                 self.weather_ui.editing_location = false;
                 self.clock_ui.editing_life = false;
@@ -849,6 +923,28 @@ impl App for OmarchyDaemonApp {
                             }
                             AudioUiAction::None => {}
                         },
+                        "bluetooth" => {
+                            let action = render_bluetooth_panel(
+                                ui,
+                                &theme,
+                                &self.bluetooth,
+                                &mut self.bluetooth_ui,
+                            );
+                            match action {
+                                Some(BluetoothUiAction::Run(request)) => {
+                                    self.run_bluetooth_action(request);
+                                    ui.request_repaint();
+                                }
+                                Some(BluetoothUiAction::Scan(scan)) => {
+                                    self.bluetooth_monitor.set_scanning(scan);
+                                }
+                                Some(BluetoothUiAction::Settings) => {
+                                    let _ = self.close_panel();
+                                    exec_detached("kcmshell6", &["kcm_bluetooth"]);
+                                }
+                                None => {}
+                            }
+                        }
                         "network" => {
                             match render_network_panel(
                                 ui,

@@ -18,7 +18,7 @@
   ],
   "modules-right": [
     "tray",
-    "bluetooth",
+    "custom/bluetooth",
     "custom/network",
     "custom/audio",
     "lexiaoyao/net-up",
@@ -56,15 +56,15 @@
     "align": 0.5,
     "optical-align": true
   },
-  "bluetooth": {
-    "format": "",
-    "format-off": "󰂲",
-    "format-disabled": "󰂲",
-    "format-connected": "󰂱",
-    "format-no-controller": "",
-    "tooltip-format": "Devices connected: {num_connections}",
-    "on-click": "/usr/bin/kcmshell6 kcm_bluetooth",
+  "custom/bluetooth": {
+    "exec": "$HOME/.local/bin/omarchy-waybar watch bluetooth",
+    "return-type": "json",
+    "format": "{}",
+    "hide-empty-text": true,
     "tooltip": false,
+    "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle bluetooth",
+    "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd bluetooth-toggle-power",
+    "on-click-middle": "/usr/bin/kcmshell6 kcm_bluetooth",
     "align": 0.5,
     "optical-align": true
   },

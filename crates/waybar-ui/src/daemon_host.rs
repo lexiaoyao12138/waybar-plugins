@@ -211,6 +211,16 @@ impl<A: DaemonApp> DaemonHost<A> {
         let surface_h = geom.card_height + shadow_top + shadow_bottom;
 
         let card_surface = self.compositor_state.create_surface(&qh);
+        // 顶部阴影覆盖状态栏，鼠标事件应由下方的模块接收。
+        if let Ok(region) = Region::new(&self.compositor_state) {
+            region.add(
+                pad_left as i32,
+                shadow_top as i32,
+                geom.card_width as i32,
+                geom.card_height as i32,
+            );
+            card_surface.set_input_region(Some(region.wl_region()));
+        }
         let card = self.layer_shell.create_layer_surface(
             &qh,
             card_surface,
@@ -302,6 +312,11 @@ impl<A: DaemonApp> DaemonHost<A> {
         // Check if UI closed or switched panel during `App::ui`
         let desired = self.app.active_panel();
         if desired.as_ref().map(|(id, _)| id.as_str()) != Some(popup.panel_id.as_str()) {
+            let updates = std::iter::once(&popup.panel_id)
+                .chain(desired.as_ref().map(|(id, _)| id))
+                .filter_map(|id| self.app.current_bar_line(id).map(|line| (id.clone(), line)))
+                .collect();
+            self.broadcast(updates);
             self.sync_popup_state();
             return;
         }
