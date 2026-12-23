@@ -21,7 +21,7 @@ use waybar_backends::network::{
     read_interface_bytes, rescan_wifi, toggle_wifi,
 };
 use waybar_backends::quota::{
-    QuotaSnapshot, fetch_antigravity_quotas, fetch_codex_quota,
+    QuotaSnapshot, fetch_antigravity_quotas, fetch_codex_quota, now_unix_secs,
 };
 use waybar_backends::weather::{
     CitySuggestion, SavedLocation, WeatherConfig, WeatherReport, fetch_weather, load_location,
@@ -33,7 +33,7 @@ use waybar_ui::{DaemonApp, OmarchyTheme, PopupAlign, PopupGeometry};
 use crate::panels::audio::{AudioUiAction, render_audio_panel};
 use crate::panels::clock::{ClockUiAction, ClockUiState, render_clock_panel};
 use crate::panels::network::{NetworkUiAction, NetworkUiState, render_network_panel};
-use crate::panels::quota::{QuotaUiAction, render_quota_panel};
+use crate::panels::quota::{QuotaUiAction, quota_panel_height, render_quota_panel};
 use crate::panels::weather::{WeatherUiAction, WeatherUiState, render_weather_panel};
 
 pub enum BackendEvent {
@@ -59,6 +59,7 @@ pub struct OmarchyDaemonApp {
     codex: QuotaSnapshot,
     antigravity_gemini: QuotaSnapshot,
     antigravity_claude: QuotaSnapshot,
+    quota_render_time: i64,
     last_codex_refresh: Instant,
     last_agy_refresh: Instant,
 
@@ -92,6 +93,7 @@ impl OmarchyDaemonApp {
             codex: QuotaSnapshot::waiting("OpenAI · Codex", "Codex --"),
             antigravity_gemini: QuotaSnapshot::waiting("Antigravity · Gemini", "Gemini --"),
             antigravity_claude: QuotaSnapshot::waiting("Antigravity · Claude / GPT", "Claude --"),
+            quota_render_time: 0,
             last_codex_refresh: now,
             last_agy_refresh: now,
             weather_loc,
@@ -260,12 +262,9 @@ impl OmarchyDaemonApp {
                     "antigravity-claude" => &self.antigravity_claude,
                     _ => &self.antigravity_gemini,
                 };
-                let win_count = snap.windows.len().max(2) as u32;
-                let group_bonus = if snap.windows.iter().any(|w| !w.group.is_empty()) { 28 } else { 0 };
-                let h = 118 + win_count * 68 + group_bonus;
                 PopupGeometry {
                     card_width: 380,
-                    card_height: h.clamp(220, 440),
+                    card_height: quota_panel_height(snap),
                     align: PopupAlign::Center,
                 }
             }
@@ -510,6 +509,20 @@ impl DaemonApp for OmarchyDaemonApp {
         }
     }
 
+    fn popup_needs_redraw(&self, event: Option<&Self::Event>) -> bool {
+        if self.active_panel.as_deref() != Some("codex") {
+            return true;
+        }
+        if let Some(event) = event {
+            return matches!(event, BackendEvent::Codex(_));
+        }
+        let now = now_unix_secs();
+        self.codex
+            .windows
+            .iter()
+            .any(|win| win.countdown_changed(self.quota_render_time, now))
+    }
+
     fn on_tick(&mut self) -> Vec<(String, String)> {
         let mut updates = Vec::new();
         let new_clock = format_clock_bar_line(
@@ -637,6 +650,7 @@ impl App for OmarchyDaemonApp {
             }
         }
 
+        self.quota_render_time = now_unix_secs();
         let geom = self.geometry_for(&panel_id);
         let shadow_ext = self.theme.popup_shadow_extent() as f32;
         let shadow_top = self.theme.popup_shadow_top().max(0) as f32;
@@ -679,7 +693,7 @@ impl App for OmarchyDaemonApp {
                         // Layer 2: Panel content on top
                         ui.container(Style::column().w(card_w).h(card_h).p(14.0))
                             .children(|ui| match panel_id.as_str() {
-                        "codex" => match render_quota_panel(ui, &theme, &self.codex) {
+                        "codex" => match render_quota_panel(ui, &theme, &self.codex, self.quota_render_time) {
                             QuotaUiAction::Refresh => self.trigger_codex_refresh(),
                             QuotaUiAction::Close => {
                                 let _ = self.close_panel();
@@ -687,7 +701,7 @@ impl App for OmarchyDaemonApp {
                             QuotaUiAction::None => {}
                         },
                         "antigravity-gemini" => {
-                            match render_quota_panel(ui, &theme, &self.antigravity_gemini) {
+                            match render_quota_panel(ui, &theme, &self.antigravity_gemini, self.quota_render_time) {
                                 QuotaUiAction::Refresh => self.trigger_antigravity_refresh(),
                                 QuotaUiAction::Close => {
                                     let _ = self.close_panel();
@@ -696,7 +710,7 @@ impl App for OmarchyDaemonApp {
                             }
                         }
                         "antigravity-claude" => {
-                            match render_quota_panel(ui, &theme, &self.antigravity_claude) {
+                            match render_quota_panel(ui, &theme, &self.antigravity_claude, self.quota_render_time) {
                                 QuotaUiAction::Refresh => self.trigger_antigravity_refresh(),
                                 QuotaUiAction::Close => {
                                     let _ = self.close_panel();

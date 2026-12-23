@@ -178,6 +178,7 @@ pub fn cycle_clock_format(settings: &mut ClockSettings) {
         "ddd d MMM h:mm AP",
         "d MMMM 'W'ww yyyy",
         "yyyy-MM-dd HH:mm",
+        "yyyy-MM-dd ddd HH:mm",
     ];
     let mut ring: Vec<String> = PRESETS.iter().map(|s| (*s).to_string()).collect();
     if !settings.format_alt.is_empty() && !ring.contains(&settings.format_alt) {

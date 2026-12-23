@@ -188,7 +188,7 @@
   "image#codex": {
     "exec": "$HOME/.local/bin/omarchy-waybar codex-image",
     "size": 24,
-    "interval": 2,
+    "interval": 60,
     "tooltip": false,
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd quota-toggle codex",
     "on-click-middle": "$HOME/.local/bin/omarchy-waybar cmd codex-refresh"

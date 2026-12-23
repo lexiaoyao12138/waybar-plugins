@@ -80,6 +80,19 @@ pub fn now_unix_secs() -> i64 {
         .unwrap_or(0)
 }
 
+fn countdown_ticks(resets_at: i64, minutes: i32, now: i64) -> i64 {
+    let unit = if minutes == 10080 { 3600 } else { 60 };
+    let remaining = resets_at.saturating_sub(now).max(0);
+    remaining / unit + i64::from(remaining % unit != 0)
+}
+
+impl QuotaWindow {
+    pub fn countdown_changed(&self, previous: i64, now: i64) -> bool {
+        countdown_ticks(self.resets_at, self.minutes, previous)
+            != countdown_ticks(self.resets_at, self.minutes, now)
+    }
+}
+
 pub fn countdown_text(resets_at: i64, minutes: i32, now: i64) -> String {
     if resets_at <= 0 {
         return if minutes == 10080 {
@@ -88,9 +101,7 @@ pub fn countdown_text(resets_at: i64, minutes: i32, now: i64) -> String {
             "--h --m".to_string()
         };
     }
-    let unit = if minutes == 10080 { 3600 } else { 60 };
-    let remaining = (resets_at - now).max(0);
-    let ticks = remaining / unit + i64::from(remaining % unit != 0);
+    let ticks = countdown_ticks(resets_at, minutes, now);
     let base = if minutes == 10080 { 24 } else { 60 };
     if minutes == 10080 {
         format!("{:02}d {:02}h", ticks / base, ticks % base)
@@ -115,9 +126,9 @@ fn html_escape(s: &str) -> String {
 }
 
 /// Generates the 24x24 Waybar ring gauge SVG matching `src/quota_gauge.cpp`.
-pub fn gauge_svg(five_hour_remaining: f64, stale: bool, glyph: &str) -> String {
+pub fn gauge_svg(remaining: f64, stale: bool, glyph: &str) -> String {
     let opacity = if stale { " opacity='0.45'" } else { "" };
-    let available = five_hour_remaining.is_finite() && five_hour_remaining >= 0.0;
+    let available = remaining.is_finite() && remaining >= 0.0;
     let track_dash = if available {
         ""
     } else {
@@ -126,9 +137,9 @@ pub fn gauge_svg(five_hour_remaining: f64, stale: bool, glyph: &str) -> String {
     let mut svg = format!(
         "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><g fill='none' stroke-width='1.9' stroke-linecap='round'{opacity}><circle cx='12' cy='12' r='10.1' stroke='#414651'{track_dash}/>"
     );
-    if available && five_hour_remaining > 0.0 {
+    if available && remaining > 0.0 {
         let circumference = 2.0 * std::f64::consts::PI * 10.1;
-        let fraction = five_hour_remaining.clamp(0.0, 100.0) / 100.0;
+        let fraction = remaining.clamp(0.0, 100.0) / 100.0;
         let dash = if fraction < 1.0 {
             format!(
                 " stroke-dasharray='{:.4} {:.4}'",
@@ -149,6 +160,14 @@ pub fn gauge_svg(five_hour_remaining: f64, stale: bool, glyph: &str) -> String {
     svg
 }
 
+fn gauge_remaining(module: &str, quota: &Value) -> f64 {
+    let five_hour = quota["fiveHourRemaining"].as_f64().unwrap_or(-1.0);
+    if module == "codex" && five_hour < 0.0 {
+        return quota["weeklyRemaining"].as_f64().unwrap_or(-1.0);
+    }
+    five_hour
+}
+
 /// CLI `codex-image` / `antigravity-image` fast path (no GUI, pure Rust).
 pub fn run_image_mode(module: &str, glyph: &str, title: &str) -> i32 {
     let mut quota = Value::Object(serde_json::Map::new());
@@ -167,15 +186,11 @@ pub fn run_image_mode(module: &str, glyph: &str, title: &str) -> i32 {
         }
     }
 
-    let five_hour = quota
-        .get("fiveHourRemaining")
-        .and_then(Value::as_f64)
-        .unwrap_or(-1.0);
     let stale = quota
         .get("class")
         .and_then(Value::as_array)
         .is_some_and(|arr| arr.iter().any(|c| c.as_str() == Some("stale")));
-    let svg = gauge_svg(five_hour, stale, glyph);
+    let svg = gauge_svg(gauge_remaining(module, &quota), stale, glyph);
 
     let cache_dir = xdg_cache_home().join("omarchy-waybar");
     if fs::create_dir_all(&cache_dir).is_err() {
@@ -706,6 +721,20 @@ mod tests {
     }
 
     #[test]
+    fn codex_gauge_uses_weekly_only_when_five_hour_is_missing() {
+        for (five_hour, weekly, expected) in [
+            (-1.0, 65.0, 65.0),
+            (0.0, 65.0, 0.0),
+            (25.0, 65.0, 25.0),
+            (-1.0, -1.0, -1.0),
+        ] {
+            let quota = json!({"fiveHourRemaining": five_hour, "weeklyRemaining": weekly});
+            assert_eq!(gauge_remaining("codex", &quota), expected);
+            assert_eq!(gauge_remaining("antigravity-gemini", &quota), five_hour);
+        }
+    }
+
+    #[test]
     fn parses_codex_rate_limits() {
         let sample = json!({
             "rateLimitsByLimitId": {
@@ -722,6 +751,14 @@ mod tests {
         assert!((q.five_hour_remaining - 77.5).abs() < 1e-6);
         assert!((q.weekly_remaining - 60.0).abs() < 1e-6);
         assert_eq!(q.windows.len(), 2);
+        for win in &q.windows {
+            let unit = if win.minutes == 10080 { 3600 } else { 60 };
+            let reset = win.resets_at;
+            assert!(!win.countdown_changed(reset - unit, reset - 1));
+            assert!(win.countdown_changed(reset - unit - 1, reset - unit));
+            assert!(win.countdown_changed(reset - 1, reset));
+            assert!(!win.countdown_changed(reset, reset + 1));
+        }
     }
 
     #[test]

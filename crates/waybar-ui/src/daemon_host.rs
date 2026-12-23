@@ -54,6 +54,8 @@ pub trait DaemonApp: App {
     /// Handle an async event pushed from a background backend worker.
     fn handle_event(&mut self, event: Self::Event) -> Vec<(String, String)>;
 
+    fn popup_needs_redraw(&self, event: Option<&Self::Event>) -> bool;
+
     /// Called once per second for clock ticks and active countdown updates.
     fn on_tick(&mut self) -> Vec<(String, String)>;
 
@@ -491,11 +493,11 @@ pub fn run_daemon<A: DaemonApp + 'static>(
     // Background worker events
     let _ = handle.insert_source(event_rx, |ev, _, state| {
         if let calloop::channel::Event::Msg(msg) = ev {
+            let redraw = state.popup.is_some() && state.app.popup_needs_redraw(Some(&msg));
             let updates = state.app.handle_event(msg);
             state.broadcast(updates);
-            if state.popup.is_some() {
+            if redraw {
                 state.sync_popup_state();
-                state.needs_redraw = true;
             }
         }
     });
@@ -504,7 +506,7 @@ pub fn run_daemon<A: DaemonApp + 'static>(
     let _ = handle.insert_source(Timer::from_duration(Duration::from_secs(1)), |_, _, state| {
         let updates = state.app.on_tick();
         state.broadcast(updates);
-        if state.popup.is_some() {
+        if state.popup.is_some() && state.app.popup_needs_redraw(None) {
             state.needs_redraw = true;
         }
         TimeoutAction::ToDuration(Duration::from_secs(1))
