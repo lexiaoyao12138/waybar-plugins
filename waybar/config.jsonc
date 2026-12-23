@@ -64,7 +64,7 @@
     "tooltip": false,
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle bluetooth",
     "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd bluetooth-toggle-power",
-    "on-click-middle": "/usr/bin/kcmshell6 kcm_bluetooth",
+    "on-click-middle": "$HOME/.local/bin/omarchy-waybar cmd bluetooth-settings",
     "align": 0.5,
     "optical-align": true
   },

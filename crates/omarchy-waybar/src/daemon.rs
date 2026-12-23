@@ -232,6 +232,12 @@ impl OmarchyDaemonApp {
         });
     }
 
+    fn open_bluetooth_settings(&mut self) -> Vec<(String, String)> {
+        let updates = self.close_panel();
+        exec_detached("blueman-manager", &[]);
+        updates
+    }
+
     fn set_active_panel(&mut self, panel: Option<&str>) {
         let bluetooth_open = panel == Some("bluetooth");
         if bluetooth_open != (self.active_panel.as_deref() == Some("bluetooth")) {
@@ -419,6 +425,7 @@ impl DaemonApp for OmarchyDaemonApp {
                 });
                 Vec::new()
             }
+            "bluetooth-settings" => self.open_bluetooth_settings(),
             "bluetooth-toggle-power" => {
                 if matches!(self.bluetooth.power, Power::On | Power::Off) {
                     let enabled = self.bluetooth.power == Power::Off;
@@ -939,8 +946,7 @@ impl App for OmarchyDaemonApp {
                                     self.bluetooth_monitor.set_scanning(scan);
                                 }
                                 Some(BluetoothUiAction::Settings) => {
-                                    let _ = self.close_panel();
-                                    exec_detached("kcmshell6", &["kcm_bluetooth"]);
+                                    let _ = self.open_bluetooth_settings();
                                 }
                                 None => {}
                             }

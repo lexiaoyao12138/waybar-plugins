@@ -40,6 +40,7 @@ fn powered_off_adapter_keeps_waybar_actions_reachable() {
         ("exec", "watch bluetooth"),
         ("on-click", "cmd toggle bluetooth"),
         ("on-click-right", "cmd bluetooth-toggle-power"),
+        ("on-click-middle", "cmd bluetooth-settings"),
     ] {
         assert!(module[field].as_str().unwrap().ends_with(suffix));
     }

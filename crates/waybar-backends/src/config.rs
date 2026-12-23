@@ -212,10 +212,15 @@ pub fn copy_to_clipboard(text: &str) {
 
 pub fn exec_detached(program: &str, args: &[&str]) {
     use std::process::{Command, Stdio};
-    let _ = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
+        .stderr(Stdio::null());
+    std::thread::spawn(move || {
+        if let Err(error) = command.status() {
+            eprintln!("{}: {error}", command.get_program().to_string_lossy());
+        }
+    });
 }
