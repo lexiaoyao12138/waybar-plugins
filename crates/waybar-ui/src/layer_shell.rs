@@ -39,7 +39,7 @@ pub enum PopupAlign {
     Right,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PopupGeometry {
     pub card_width: u32,
     pub card_height: u32,

@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 pub const VALID_MODULES: &[&str] = &[
+    "date",
     "clock",
     "audio",
     "bluetooth",

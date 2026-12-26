@@ -6,3 +6,4 @@ pub mod i18n;
 pub mod network;
 pub mod quota;
 pub mod weather;
+pub mod world_clock;

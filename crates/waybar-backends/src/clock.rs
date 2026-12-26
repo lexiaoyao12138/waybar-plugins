@@ -166,33 +166,44 @@ pub fn step_month(year: i32, month: u32, delta: i32) -> (i32, u32) {
     (y, m)
 }
 
+const DATE_FORMATS: &[&str] = &["yyyy-MM-dd ddd", "M月d日 ddd", "MM-dd", "yyyy-MM-dd", "dddd"];
+const TIME_FORMATS: &[&str] = &["HH:mm", "HH:mm:ss", "h:mm AP", "h:mm:ss AP"];
+
+pub fn bar_formats(format: &str) -> (&str, &str) {
+    let mut quoted = false;
+    let split = format.find(|ch| {
+        if ch == '\'' {
+            quoted = !quoted;
+        }
+        !quoted && matches!(ch, 'H' | 'h')
+    });
+    let (date, time) = format.split_at(split.unwrap_or(format.len()));
+    let date = date.trim();
+    let time = time.trim();
+    (
+        if date.is_empty() { DATE_FORMATS[0] } else { date },
+        if time.is_empty() { TIME_FORMATS[0] } else { time },
+    )
+}
+
+fn next_format<'a>(formats: &[&'a str], current: &str) -> &'a str {
+    let index = formats.iter().position(|item| *item == current);
+    formats[index.map_or(0, |i| (i + 1) % formats.len())]
+}
+
+pub fn cycle_date_format(settings: &mut ClockSettings) {
+    let (date, time) = bar_formats(&settings.format);
+    let mut formats = DATE_FORMATS.to_vec();
+    let alternative = bar_formats(&settings.format_alt).0;
+    if !formats.contains(&alternative) {
+        formats.push(alternative);
+    }
+    settings.format = format!("{} {time}", next_format(&formats, date));
+}
+
 pub fn cycle_clock_format(settings: &mut ClockSettings) {
-    const PRESETS: &[&str] = &[
-        "dddd HH:mm",
-        "dddd h:mm AP",
-        "dddd HH:mm:ss",
-        "dddd h:mm:ss AP",
-        "HH:mm",
-        "h:mm AP",
-        "ddd d MMM HH:mm",
-        "ddd d MMM h:mm AP",
-        "d MMMM 'W'ww yyyy",
-        "yyyy-MM-dd HH:mm",
-        "yyyy-MM-dd ddd HH:mm",
-    ];
-    let mut ring: Vec<String> = PRESETS.iter().map(|s| (*s).to_string()).collect();
-    if !settings.format_alt.is_empty() && !ring.contains(&settings.format_alt) {
-        ring.push(settings.format_alt.clone());
-    }
-    if !settings.format.is_empty() && !ring.contains(&settings.format) {
-        ring.push(settings.format.clone());
-    }
-    let idx = ring
-        .iter()
-        .position(|p| p == &settings.format)
-        .map(|i| (i + 1) % ring.len())
-        .unwrap_or(0);
-    settings.format = ring[idx].clone();
+    let (date, time) = bar_formats(&settings.format);
+    settings.format = format!("{date} {}", next_format(TIME_FORMATS, time));
 }
 
 /// Qt-compatible Chinese locale date/time formatter matching `ShellBridge::updateClockBar`.
@@ -306,22 +317,30 @@ pub fn format_qt_datetime(now: chrono::DateTime<Local>, fmt: &str) -> String {
     out
 }
 
-pub fn format_clock_bar_line(settings: &ClockSettings, panel_open: bool) -> String {
-    let now = Local::now();
-    let text = format_qt_datetime(now, &settings.format);
-    let cn = chinese_calendar_date(now.year(), now.month(), now.day());
+pub struct ClockLines {
+    pub date: String,
+    pub clock: String,
+}
+
+pub fn clock_lines(
+    settings: &ClockSettings,
+    active: Option<&str>,
+    now: chrono::DateTime<Local>,
+) -> ClockLines {
+    let (date, time) = bar_formats(&settings.format);
+    let chinese = chinese_calendar_date(now.year(), now.month(), now.day());
     let tooltip = format!(
-        "左键打开日历 · 右键切换格式 · 中键设置时区\n{}年{}月{}日\n{}",
-        now.year(),
-        now.month(),
-        now.day(),
-        cn.full_label
+        "左键打开日历 · 右键切换日期格式\n{}年{}月{}日\n{}",
+        now.year(), now.month(), now.day(), chinese.full_label
     );
-    let mut classes = Vec::new();
-    if panel_open {
-        classes.push("active");
+    let line = |module, format, tooltip| {
+        let classes: &[&str] = if active == Some(module) { &["active"] } else { &[] };
+        make_bar_line(&format_qt_datetime(now, format), tooltip, classes, None)
+    };
+    ClockLines {
+        date: line("date", date, &tooltip),
+        clock: line("clock", time, "左键打开世界时钟 · 右键切换时间格式 · 中键设置时区"),
     }
-    make_bar_line(&text, &tooltip, &classes, None)
 }
 
 #[cfg(test)]

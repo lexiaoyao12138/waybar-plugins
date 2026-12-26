@@ -34,7 +34,7 @@ window#waybar > box { background: transparent; }
     box-shadow: inset 0 -1px rgba(255,255,255,0.10);
 }
 #workspaces button:hover { background: rgba(255,255,255,0.10); }
-#custom-omarchy, #window, #custom-clock, #tray, #custom-bluetooth, #custom-network,
+#custom-omarchy, #window, #custom-date, #custom-clock, #tray, #custom-bluetooth, #custom-network,
 #custom-audio, #custom-expand-icon, #custom-power,
 #lexiaoyao-cpu, #lexiaoyao-memory, #lexiaoyao-disk {
     background: transparent;
@@ -44,7 +44,10 @@ window#waybar > box { background: transparent; }
 }
 #custom-omarchy { padding-left: 3px; padding-right: 9px; }
 #window { padding: 0 8px; }
-#custom-clock { font-weight: 600; padding: 0 12px; }
+#custom-date, #custom-clock { font-weight: 600; font-feature-settings: "tnum"; }
+#datetime #custom-date { padding-right: 4px; }
+#datetime #custom-clock { padding-left: 4px; }
+#custom-date.active, #custom-clock.active { color: #a6c8ff; }
 #lexiaoyao-cpu, #lexiaoyao-memory, #lexiaoyao-disk {
     font-size: 14px;
     color: #e1e3ea;
@@ -54,7 +57,7 @@ window#waybar > box { background: transparent; }
     font-weight: normal;
     font-size: 15px;
 }
-#custom-clock:hover, #custom-omarchy:hover, #custom-audio:hover, #custom-network:hover,
+#custom-date:hover, #custom-clock:hover, #custom-omarchy:hover, #custom-audio:hover, #custom-network:hover,
 #custom-bluetooth:hover, #custom-power:hover, #custom-expand-icon:hover {
     background: rgba(255,255,255,0.10);
 }
@@ -108,7 +111,7 @@ menuitem:hover { background: rgba(255,255,255,0.10); }
 /* No baseline compensation on containers: each ink label centers its own drawing. */
 
 /* The left strip follows the same ink-to-ink rule, including workspace digits. */
-#custom-omarchy, #window, #custom-clock, #workspaces {
+#custom-omarchy, #window, #custom-date, #custom-clock, #workspaces {
   padding: 0; margin: 0; min-width: 0;
 }
 /* All workspace targets remain 24x24, including the active background. */

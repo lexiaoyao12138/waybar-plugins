@@ -159,10 +159,7 @@ impl<A: DaemonApp> DaemonHost<A> {
                 self.needs_redraw = false;
             }
             (Some((id, geom)), Some(cur))
-                if cur.panel_id == id
-                    && cur.geom.card_width == geom.card_width
-                    && cur.geom.card_height == geom.card_height
-                    && cur.geom.align == geom.align =>
+                if cur.panel_id == id && cur.geom == geom =>
             {
                 self.needs_redraw = true;
             }
@@ -311,6 +308,12 @@ impl<A: DaemonApp> DaemonHost<A> {
 
         // Check if UI closed or switched panel during `App::ui`
         let desired = self.app.active_panel();
+        if let Some((id, geom)) = &desired
+            && *id == popup.panel_id && *geom != popup.geom
+        {
+            self.sync_popup_state();
+            return;
+        }
         if desired.as_ref().map(|(id, _)| id.as_str()) != Some(popup.panel_id.as_str()) {
             let updates = std::iter::once(&popup.panel_id)
                 .chain(desired.as_ref().map(|(id, _)| id))

@@ -17,10 +17,12 @@ pub struct ClockSettings {
     pub birth_year: i32,
     #[serde(default = "default_life_expectancy")]
     pub life_expectancy: i32,
+    #[serde(default)]
+    pub world_time_zones: Vec<String>,
 }
 
 fn default_clock_format() -> String {
-    "dddd HH:mm".to_string()
+    "yyyy-MM-dd ddd HH:mm".to_string()
 }
 
 fn default_clock_format_alt() -> String {
@@ -43,6 +45,7 @@ impl Default for ClockSettings {
             week_start_day: default_week_start(),
             birth_year: 0,
             life_expectancy: default_life_expectancy(),
+            world_time_zones: Vec::new(),
         }
     }
 }
@@ -121,17 +124,14 @@ pub fn load_config() -> AppConfig {
     cfg
 }
 
-pub fn save_config(cfg: &AppConfig) {
+pub fn save_config(cfg: &AppConfig) -> std::io::Result<()> {
     let path = config_file_path();
     if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
+        fs::create_dir_all(parent)?;
     }
-    if let Ok(json) = serde_json::to_string_pretty(cfg) {
-        let tmp = path.with_extension("json.tmp");
-        if fs::write(&tmp, json).is_ok() {
-            let _ = fs::rename(&tmp, &path);
-        }
-    }
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, serde_json::to_vec_pretty(cfg)?)?;
+    fs::rename(tmp, path)
 }
 
 #[derive(Debug, Clone)]

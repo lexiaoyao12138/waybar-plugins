@@ -13,9 +13,11 @@ use waybar_backends::audio::{
     toggle_output_mute, toggle_stream_mute,
 };
 use waybar_backends::bluetooth::{BluetoothAction, BluetoothMonitor, BluetoothSnapshot, Power};
-use waybar_backends::clock::{cycle_clock_format, format_clock_bar_line, step_month};
+use waybar_backends::clock::{
+    ClockLines, clock_lines, cycle_clock_format, cycle_date_format, step_month,
+};
 use waybar_backends::config::{
-    AppConfig, copy_to_clipboard, exec_detached, load_config, save_config,
+    AppConfig, ClockSettings, copy_to_clipboard, exec_detached, load_config, save_config,
 };
 use waybar_backends::network::{
     NetworkSnapshot, connect_wifi, disconnect_wifi, forget_network, query_network_snapshot,
@@ -29,13 +31,15 @@ use waybar_backends::weather::{
     load_weather_config, notify_weather_status, save_location, save_weather_config, search_cities,
     weather_bar_line,
 };
+use waybar_backends::world_clock::{Zone, selected_zones};
 use waybar_ui::{DaemonApp, OmarchyTheme, PopupAlign, PopupGeometry};
 
 use crate::panels::audio::{AudioUiAction, render_audio_panel};
 use crate::panels::bluetooth::{
     BluetoothUiAction, BluetoothUiState, bluetooth_panel_height, render_bluetooth_panel,
 };
-use crate::panels::clock::{ClockUiAction, ClockUiState, render_clock_panel};
+use crate::panels::calendar::{CalendarUiAction, CalendarUiState, render_calendar_panel};
+use crate::panels::clock::{ClockAction, ClockUiState, clock_panel_height, render_clock_panel};
 use crate::panels::network::{NetworkUiAction, NetworkUiState, render_network_panel};
 use crate::panels::quota::{QuotaUiAction, quota_panel_height, render_quota_panel};
 use crate::panels::weather::{WeatherUiAction, WeatherUiState, render_weather_panel};
@@ -59,8 +63,10 @@ pub struct OmarchyDaemonApp {
     tx: Sender<BackendEvent>,
 
     // Plugin states
-    clock_bar: String,
+    clock_bar: ClockLines,
+    calendar_ui: CalendarUiState,
     clock_ui: ClockUiState,
+    zones: Vec<&'static Zone>,
 
     codex: QuotaSnapshot,
     antigravity_gemini: QuotaSnapshot,
@@ -87,7 +93,8 @@ pub struct OmarchyDaemonApp {
 impl OmarchyDaemonApp {
     pub fn new(theme: OmarchyTheme, tx: Sender<BackendEvent>) -> Self {
         let config = load_config();
-        let clock_bar = format_clock_bar_line(&config.clock, false);
+        let clock_bar = clock_lines(&config.clock, None, Local::now());
+        let zones = selected_zones(&config.clock.world_time_zones);
         let weather_loc = load_location();
         let weather_cfg = load_weather_config();
         let now = Instant::now();
@@ -102,7 +109,9 @@ impl OmarchyDaemonApp {
             active_panel: None,
             tx,
             clock_bar,
+            calendar_ui: CalendarUiState::default(),
             clock_ui: ClockUiState::default(),
+            zones,
             codex: QuotaSnapshot::waiting("OpenAI · Codex", "Codex --"),
             antigravity_gemini: QuotaSnapshot::waiting("Antigravity · Gemini", "Gemini --"),
             antigravity_claude: QuotaSnapshot::waiting("Antigravity · Claude / GPT", "Claude --"),
@@ -238,7 +247,36 @@ impl OmarchyDaemonApp {
         updates
     }
 
+    fn save_clock_change(&mut self, edit: impl FnOnce(&mut ClockSettings)) -> bool {
+        let mut updated = self.config.clone();
+        edit(&mut updated.clock);
+        if let Err(err) = save_config(&updated) {
+            eprintln!("时钟设置保存失败 {err}");
+            return false;
+        }
+        self.config = updated;
+        true
+    }
+
+    fn change_world_clock(&mut self, action: ClockAction) {
+        let saved = self.save_clock_change(|settings| match action {
+            ClockAction::Add(id) => settings.world_time_zones.push(id.to_owned()),
+            ClockAction::Remove(id) => settings.world_time_zones.retain(|entry| entry != id),
+        });
+        self.clock_ui.save_error = !saved;
+        if saved {
+            self.zones = selected_zones(&self.config.clock.world_time_zones);
+            self.clock_ui.show_latest = self.clock_ui.picker.is_some();
+            self.clock_ui.picker = None;
+            self.clock_ui.editing &= !self.config.clock.world_time_zones.is_empty();
+        }
+    }
+
     fn set_active_panel(&mut self, panel: Option<&str>) {
+        if self.active_panel.as_deref() != panel {
+            self.clock_ui = ClockUiState::default();
+            self.calendar_ui.editing_life = false;
+        }
         let bluetooth_open = panel == Some("bluetooth");
         if bluetooth_open != (self.active_panel.as_deref() == Some("bluetooth")) {
             self.bluetooth_ui.reset();
@@ -253,11 +291,16 @@ impl OmarchyDaemonApp {
 
     fn geometry_for(&self, panel: &str) -> PopupGeometry {
         match panel {
-            "clock" => {
+            "clock" => PopupGeometry {
+                card_width: 418,
+                card_height: clock_panel_height(&self.clock_ui, &self.zones),
+                align: PopupAlign::Center,
+            },
+            "date" => {
                 let extra_life = if self.config.clock.birth_year > 0 { 26 } else { 0 };
                 PopupGeometry {
                     card_width: 560,
-                    card_height: 576 + extra_life,
+                    card_height: 540 + extra_life,
                     align: PopupAlign::Center,
                 }
             }
@@ -330,11 +373,11 @@ impl OmarchyDaemonApp {
         }
         self.set_active_panel(Some(name));
         match name {
-            "clock" => {
+            "date" => {
                 let today = Local::now().date_naive();
-                self.clock_ui.view_year = today.year();
-                self.clock_ui.view_month = today.month();
-                self.clock_ui.editing_life = false;
+                self.calendar_ui.view_year = today.year();
+                self.calendar_ui.view_month = today.month();
+                self.calendar_ui.editing_life = false;
             }
             "audio" => self.trigger_audio_refresh(),
             "network" => self.trigger_network_refresh(true),
@@ -344,7 +387,7 @@ impl OmarchyDaemonApp {
     }
 
     fn switch_panel(&mut self, dir: i32) {
-        const ORDER: &[&str] = &["clock", "weather", "bluetooth", "network", "audio"];
+        const ORDER: &[&str] = &["date", "clock", "weather", "bluetooth", "network", "audio"];
         let next = match self
             .active_panel
             .as_deref()
@@ -360,11 +403,23 @@ impl OmarchyDaemonApp {
         let _ = self.open_or_toggle_panel(next, false);
     }
 
+    fn time_bar_updates(&mut self) -> Vec<(String, String)> {
+        let next = clock_lines(&self.config.clock, self.active_panel.as_deref(), Local::now());
+        let mut updates = Vec::new();
+        if self.clock_bar.date != next.date {
+            updates.push(("date".to_string(), next.date.clone()));
+        }
+        if self.clock_bar.clock != next.clock {
+            updates.push(("clock".to_string(), next.clock.clone()));
+        }
+        self.clock_bar = next;
+        updates
+    }
+
     fn all_active_bar_updates(&mut self) -> Vec<(String, String)> {
+        let mut updates = self.time_bar_updates();
         let active = self.active_panel.as_deref();
-        self.clock_bar = format_clock_bar_line(&self.config.clock, active == Some("clock"));
-        vec![
-            ("clock".to_string(), self.clock_bar.clone()),
+        updates.extend([
             (
                 "weather".to_string(),
                 weather_bar_line(&self.weather, self.is_imperial(), active == Some("weather")),
@@ -381,7 +436,8 @@ impl OmarchyDaemonApp {
                 "network".to_string(),
                 self.network.to_bar_line(active == Some("network")),
             ),
-        ]
+        ]);
+        updates
     }
 }
 
@@ -393,14 +449,13 @@ impl DaemonApp for OmarchyDaemonApp {
             "quota-toggle" | "toggle" => self.open_or_toggle_panel(arg, true),
             "open" => self.open_or_toggle_panel(arg, false),
             "close" => self.close_panel(),
+            "date-cycle-format" => {
+                self.save_clock_change(cycle_date_format);
+                self.time_bar_updates()
+            }
             "clock-cycle-format" => {
-                cycle_clock_format(&mut self.config.clock);
-                save_config(&self.config);
-                self.clock_bar = format_clock_bar_line(
-                    &self.config.clock,
-                    self.active_panel.as_deref() == Some("clock"),
-                );
-                vec![("clock".to_string(), self.clock_bar.clone())]
+                self.save_clock_change(cycle_clock_format);
+                self.time_bar_updates()
             }
             "clock-timezone" => {
                 exec_detached("omarchy-menu-timezone", &[]);
@@ -580,6 +635,9 @@ impl DaemonApp for OmarchyDaemonApp {
 
     fn popup_needs_redraw(&self, event: Option<&Self::Event>) -> bool {
         let active = self.active_panel.as_deref();
+        if matches!(active, Some("date" | "clock")) {
+            return event.is_none();
+        }
         if matches!(event, Some(BackendEvent::Bluetooth(_) | BackendEvent::BluetoothDone(..))) {
             return active == Some("bluetooth");
         }
@@ -600,15 +658,7 @@ impl DaemonApp for OmarchyDaemonApp {
     }
 
     fn on_tick(&mut self) -> Vec<(String, String)> {
-        let mut updates = Vec::new();
-        let new_clock = format_clock_bar_line(
-            &self.config.clock,
-            self.active_panel.as_deref() == Some("clock"),
-        );
-        if new_clock != self.clock_bar {
-            self.clock_bar = new_clock.clone();
-            updates.push(("clock".to_string(), new_clock));
-        }
+        let updates = self.time_bar_updates();
 
         // Periodic background refreshes
         if self.last_codex_refresh.elapsed() >= Duration::from_secs(300) {
@@ -649,7 +699,8 @@ impl DaemonApp for OmarchyDaemonApp {
     fn current_bar_line(&self, module: &str) -> Option<String> {
         let active = self.active_panel.as_deref();
         match module {
-            "clock" => Some(self.clock_bar.clone()),
+            "date" => Some(self.clock_bar.date.clone()),
+            "clock" => Some(self.clock_bar.clock.clone()),
             "weather" => Some(weather_bar_line(
                 &self.weather,
                 self.is_imperial(),
@@ -677,7 +728,7 @@ impl DaemonApp for OmarchyDaemonApp {
         }
         self.set_active_panel(None);
         self.weather_ui.editing_location = false;
-        self.clock_ui.editing_life = false;
+        self.calendar_ui.editing_life = false;
         self.network_ui.password_ssid = None;
         self.network_ui.password_input.clear();
         self.all_active_bar_updates()
@@ -690,18 +741,24 @@ impl App for OmarchyDaemonApp {
             return;
         };
 
-        let editing_text = self.weather_ui.editing_location
-            || self.clock_ui.editing_life
+        let editing_text = self.clock_ui.picker.is_some()
+            || self.weather_ui.editing_location
+            || self.calendar_ui.editing_life
             || self.network_ui.password_ssid.is_some();
 
         if ui.key_pressed(Key::Escape) {
+            if self.clock_ui.picker.is_some() || self.clock_ui.editing {
+                self.clock_ui = ClockUiState::default();
+                ui.request_repaint();
+                return;
+            }
             if self.bluetooth_ui.cancel_forget() {
                 ui.request_repaint();
                 return;
             }
             if editing_text {
                 self.weather_ui.editing_location = false;
-                self.clock_ui.editing_life = false;
+                self.calendar_ui.editing_life = false;
                 self.network_ui.password_ssid = None;
             } else {
                 let _ = self.close_panel();
@@ -713,21 +770,12 @@ impl App for OmarchyDaemonApp {
             return;
         }
 
-        // Panel-specific keyboard shortcuts when not typing in an input
-        if !editing_text {
-            match panel_id.as_str() {
-                "clock" => {
-                    if ui.key_pressed(Key::Left) {
-                        let (y, m) = step_month(self.clock_ui.view_year, self.clock_ui.view_month, -1);
-                        self.clock_ui.view_year = y;
-                        self.clock_ui.view_month = m;
-                    } else if ui.key_pressed(Key::Right) {
-                        let (y, m) = step_month(self.clock_ui.view_year, self.clock_ui.view_month, 1);
-                        self.clock_ui.view_year = y;
-                        self.clock_ui.view_month = m;
-                    }
-                }
-                _ => {}
+        if panel_id == "date" && !editing_text {
+            let delta = i32::from(ui.key_pressed(Key::Right)) - i32::from(ui.key_pressed(Key::Left));
+            if delta != 0 {
+                let calendar = &mut self.calendar_ui;
+                (calendar.view_year, calendar.view_month) =
+                    step_month(calendar.view_year, calendar.view_month, delta);
             }
         }
 
@@ -844,35 +892,41 @@ impl App for OmarchyDaemonApp {
                                 WeatherUiAction::None => {}
                             }
                         }
-                        "clock" => {
-                            match render_clock_panel(
+                        "date" => {
+                            match render_calendar_panel(
                                 ui,
                                 &theme,
                                 &self.config.clock,
+                                &mut self.calendar_ui,
+                            ) {
+                                CalendarUiAction::ToggleWeekStart => {
+                                    self.save_clock_change(|s| {
+                                        s.week_start_day = if s.week_start_day.eq_ignore_ascii_case("sunday") {
+                                            "monday".to_owned()
+                                        } else {
+                                            "sunday".to_owned()
+                                        };
+                                    });
+                                }
+                                CalendarUiAction::SaveLife { birth_year, life_expectancy } => {
+                                    self.save_clock_change(|s| {
+                                        s.birth_year = birth_year;
+                                        s.life_expectancy = life_expectancy;
+                                    });
+                                }
+                                CalendarUiAction::None => {}
+                            }
+                        }
+                        "clock" => {
+                            if let Some(action) = render_clock_panel(
+                                ui,
+                                &theme,
+                                &self.zones,
+                                &self.config.clock.world_time_zones,
                                 &mut self.clock_ui,
                             ) {
-                                ClockUiAction::ToggleWeekStart => {
-                                    self.config.clock.week_start_day = if self
-                                        .config
-                                        .clock
-                                        .week_start_day
-                                        .eq_ignore_ascii_case("sunday")
-                                    {
-                                        "monday".to_string()
-                                    } else {
-                                        "sunday".to_string()
-                                    };
-                                    save_config(&self.config);
-                                }
-                                ClockUiAction::SaveLife {
-                                    birth_year,
-                                    life_expectancy,
-                                } => {
-                                    self.config.clock.birth_year = birth_year;
-                                    self.config.clock.life_expectancy = life_expectancy;
-                                    save_config(&self.config);
-                                }
-                                ClockUiAction::None => {}
+                                self.change_world_clock(action);
+                                ui.request_repaint();
                             }
                         }
                         "audio" => match render_audio_panel(ui, &theme, &mut self.audio) {

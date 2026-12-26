@@ -8,7 +8,8 @@
 #tray { margin-right: 21px; }
 #network, #custom-network { min-width: 16px; margin-right: 17px; }
 #custom-expand-icon { margin-right: 24px; }
-#clock, #custom-clock { margin-left: 12px; padding: 0 10px; }
+#clock { margin-left: 12px; padding: 0 10px; }
+#datetime { padding: 0 10px; }
 
 /* Opaque background; no background blur. */
 window#waybar {
@@ -18,7 +19,7 @@ window#waybar {
 /* Child nodes share the single opaque top-level background. */
 window#waybar * { background-color: transparent; background-image: none; box-shadow: none; }
 
-#custom-clock,
+#custom-date, #custom-clock,
 #custom-bluetooth,
 #custom-network,
 #custom-audio {
@@ -26,14 +27,14 @@ window#waybar * { background-color: transparent; background-image: none; box-sha
   transition: color 120ms ease, background-color 120ms ease;
 }
 
-#custom-clock:hover,
+#custom-date:hover, #custom-clock:hover,
 #custom-bluetooth:hover,
 #custom-network:hover,
 #custom-audio:hover {
   color: #c0caf5;
 }
 
-#custom-clock.active,
+#custom-date.active, #custom-clock.active,
 #custom-bluetooth.active,
 #custom-network.active,
 #custom-audio.active {

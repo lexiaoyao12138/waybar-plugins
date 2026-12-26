@@ -9,10 +9,11 @@
     "niri/workspaces",
     "niri/window"
   ],
+  "center-anchor": "group/datetime",
   "modules-center": [
     "image#antigravity-gemini",
     "image#codex",
-    "custom/clock",
+    "group/datetime",
     "custom/weather",
     "custom/weather-temperature"
   ],
@@ -34,6 +35,19 @@
     "on-click-right": "$HOME/.local/bin/niri-terminal",
     "tooltip-format": "Applications\n\nSuper + Space",
     "tooltip": false,
+    "optical-align": true
+  },
+  "group/datetime": {
+    "orientation": "horizontal",
+    "modules": ["custom/date", "custom/clock"]
+  },
+  "custom/date": {
+    "exec": "$HOME/.local/bin/omarchy-waybar watch date",
+    "return-type": "json",
+    "format": "{}",
+    "tooltip": false,
+    "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle date",
+    "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd date-cycle-format",
     "optical-align": true
   },
   "custom/clock": {
