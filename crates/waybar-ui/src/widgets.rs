@@ -2,6 +2,10 @@ use cpui::{Color, FillRule, Path, Rect, Sizing, StrokeStyle, Style, Ui};
 
 use crate::theme::{OmarchyTheme, with_alpha};
 
+pub const ACTION_SIZE: u32 = 28;
+pub const SECTION_HEADER_HEIGHT: u32 = 14;
+pub const CHIP_HEIGHT: u32 = 26;
+
 /// Builds a 4th-order superellipse rounded-rectangle path (`|x|^4 + |y|^4 = 1`),
 /// matching `qml/qs/Commons/BorderGeometry.js` and Niri's `rounding_alpha.frag` 1:1.
 pub fn superellipse_rect_path(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Path {
@@ -86,6 +90,7 @@ pub fn panel_separator(ui: &mut Ui<'_>, theme: &OmarchyTheme) {
 pub fn panel_section_header(ui: &mut Ui<'_>, theme: &OmarchyTheme, title: &str) {
     ui.text(title)
         .text_size(11.0)
+        .line_height(SECTION_HEADER_HEIGHT as f32)
         .font_bold()
         .text_color(theme.fg_darker(1.5));
 }
@@ -106,7 +111,7 @@ pub fn panel_action_button(
     let (_, resp) = ui
         .container(
             Style::row()
-                .size(28.0, 28.0)
+                .size(ACTION_SIZE as f32, ACTION_SIZE as f32)
                 .items_center()
                 .justify_center(),
         )
@@ -171,7 +176,7 @@ pub fn panel_chip_button(
         .container(
             Style::row()
                 .px(10.0)
-                .py(5.0)
+                .h(CHIP_HEIGHT as f32)
                 .items_center()
                 .justify_center()
                 .bg(bg)
@@ -184,64 +189,36 @@ pub fn panel_chip_button(
     resp.clicked()
 }
 
-/// Capsule progress bar matching `QuotaPopup.qml` (handles small percentages cleanly without tall slivers).
-pub fn capsule_progress_bar(
-    ui: &mut Ui<'_>,
-    fg: Color,
-    fill_color: Color,
-    remaining_pct: f32,
-    center_label: &str,
-) {
-    let frac = (remaining_pct / 100.0).clamp(0.0, 1.0);
-    let track_bg = with_alpha(fg, 0.12);
-    let text_color = if frac > 0.55 {
-        Color::hex(0x1a1b26)
-    } else {
-        fg
-    };
-    ui.stack().w_fill().h(24.0).children(|ui| {
-        ui.canvas(Sizing::FILL, 24.0).paint(move |p| {
+pub fn capsule_progress_bar(ui: &mut Ui<'_>, track: Color, fill: Color, fraction: f32) {
+    ui.canvas(Sizing::FILL, 8.0)
+        .pointer_events_none()
+        .paint(move |p| {
             let (w, h) = p.size();
-            let r = h / 2.0;
-            p.rounded(Rect::new(0.0, 0.0, w, h), r, track_bg);
-            let fw = (w * frac).max(0.0);
-            if fw >= h {
-                p.rounded(Rect::new(0.0, 0.0, fw, h), r, fill_color);
-            } else if fw > 0.5 {
-                // Keep small progress inside the left semicircle smoothly instead of a tall sliver
-                let d = fw.max(4.0).min(h);
-                let y = (h - d) * 0.5;
-                p.rounded(Rect::new(0.0, y, d, d), d * 0.5, fill_color);
+            p.rounded(Rect::new(0.0, 0.0, w, h), h * 0.5, track);
+            if fraction <= 0.0 {
+                return;
             }
+            let width = (w * fraction).max(2.0).min(w);
+            let height = width.min(h);
+            let inset = (h - height) * 0.5;
+            p.rounded(Rect::new(inset, inset, width, height), height * 0.5, fill);
         });
-        ui.container(
-            Style::row()
-                .w(Sizing::FILL)
-                .h(24.0)
-                .items_center()
-                .justify_center(),
-        )
-        .children(|ui| {
-            ui.text(center_label)
-                .text_size(12.0)
-                .font_bold()
-                .text_color(text_color);
-        });
-    });
 }
 
 /// Flat 6px horizontal progress bar matching `plugins/clock/qml/Panel.qml` (`radius = 0`).
 pub fn flat_progress_bar(ui: &mut Ui<'_>, fg: Color, fill_color: Color, fraction: f32) {
     let frac = fraction.clamp(0.0, 1.0);
     let track_bg = with_alpha(fg, 0.12);
-    ui.canvas(Sizing::FILL, 6.0).paint(move |p| {
-        let (w, h) = p.size();
-        p.rect(Rect::new(0.0, 0.0, w, h), track_bg);
-        let fw = (w * frac).round().max(0.0);
-        if fw > 0.0 {
-            p.rect(Rect::new(0.0, 0.0, fw, h), fill_color);
-        }
-    });
+    ui.canvas(Sizing::FILL, 6.0)
+        .pointer_events_none()
+        .paint(move |p| {
+            let (w, h) = p.size();
+            p.rect(Rect::new(0.0, 0.0, w, h), track_bg);
+            let fw = (w * frac).round().max(0.0);
+            if fw > 0.0 {
+                p.rect(Rect::new(0.0, 0.0, fw, h), fill_color);
+            }
+        });
 }
 
 /// Interactive slider matching `PanelSlider.qml`.

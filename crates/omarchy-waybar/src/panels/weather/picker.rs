@@ -3,7 +3,20 @@ use waybar_backends::weather::{CitySuggestion, SavedLocation, WeatherBoard};
 use waybar_ui::theme::{OmarchyTheme, with_alpha};
 use waybar_ui::widgets::panel_text_action_button;
 
+use super::super::{
+    INPUT_HEIGHT, PICKER_GAP, PICKER_HEADER, PICKER_TOP, RESULT_HEIGHT, RESULT_LIMIT, panel_list,
+    results_height,
+};
 use super::WeatherUiAction;
+
+const SHORTCUTS: [[&str; 4]; 4] = [
+    ["北京", "上海", "广州", "深圳"],
+    ["杭州", "成都", "重庆", "西安"],
+    ["武汉", "南京", "苏州", "青岛"],
+    ["东京", "伦敦", "纽约", "悉尼"],
+];
+const SHORTCUT_HEIGHT: u32 = 44;
+const LABEL_HEIGHT: u32 = 16;
 
 #[derive(Default)]
 pub struct CityPicker {
@@ -15,6 +28,17 @@ pub struct CityPicker {
 }
 
 impl CityPicker {
+    pub(super) fn height(&self) -> u32 {
+        let body = if self.query.trim().is_empty() {
+            2 * LABEL_HEIGHT
+                + 2 * PICKER_GAP
+                + SHORTCUTS.len() as u32 * (SHORTCUT_HEIGHT + PICKER_GAP)
+        } else {
+            results_height(self.results.len())
+        };
+        PICKER_TOP + body
+    }
+
     pub fn finish(&mut self, query: &str, result: Result<Vec<CitySuggestion>, String>) {
         if self.query.trim() != query {
             return;
@@ -40,24 +64,21 @@ impl CityPicker {
 
     fn shortcuts(&mut self, ui: &mut Ui<'_>, theme: &OmarchyTheme) -> Option<WeatherUiAction> {
         let mut action = None;
-        ui.column().w_fill().pt(10.0).gap(10.0).children(|ui| {
+        let grid = ui.column().w_fill().pt(PICKER_GAP as f32);
+        grid.gap(PICKER_GAP as f32).children(|ui| {
             ui.text("常用城市")
+                .line_height(LABEL_HEIGHT as f32)
                 .font_bold()
                 .text_size(13.0)
                 .text_color(theme.fg_darker(1.25));
-            for cities in [
-                ["北京", "上海", "广州", "深圳"],
-                ["杭州", "成都", "重庆", "西安"],
-                ["武汉", "南京", "苏州", "青岛"],
-                ["东京", "伦敦", "纽约", "悉尼"],
-            ] {
+            for cities in SHORTCUTS {
                 ui.row().w_fill().gap(10.0).children(|ui| {
                     for name in cities {
                         let (_, button) = ui
                             .container(
                                 Style::row()
                                     .w(Sizing::FILL)
-                                    .h(44.0)
+                                    .h(SHORTCUT_HEIGHT as f32)
                                     .center()
                                     .rounded(8.0)
                                     .bg(theme.normal_fill()),
@@ -73,8 +94,9 @@ impl CityPicker {
                     }
                 });
             }
-            ui.row().w_fill().pt(14.0).justify_center().children(|ui| {
+            ui.row().w_fill().justify_center().children(|ui| {
                 ui.text("↑ ↓ 选择城市    回车添加    Esc 返回")
+                    .line_height(LABEL_HEIGHT as f32)
                     .text_size(12.0)
                     .text_color(theme.fg_darker(1.4));
             });
@@ -124,10 +146,8 @@ impl CityPicker {
             return Some(WeatherUiAction::Add(self.results[self.selected].clone()));
         }
         let mut action = None;
-        let list = ui
-            .list(self.results.len())
-            .row_height(50.0)
-            .fill()
+        let list = panel_list(ui, self.results.len(), RESULT_LIMIT)
+            .row_height(RESULT_HEIGHT as f32)
             .show(|ui, i| {
                 let city = &self.results[i];
                 let selected = i == self.selected;
@@ -150,10 +170,11 @@ impl CityPicker {
     ) -> (Option<WeatherUiAction>, bool) {
         let mut action = None;
         let mut cancel = false;
-        ui.column().w_fill().h_fill().gap(10.0).children(|ui| {
+        let panel = ui.column().w_fill().h_fill().gap(PICKER_GAP as f32);
+        panel.children(|ui| {
             ui.row()
                 .w_fill()
-                .h(32.0)
+                .h(PICKER_HEADER as f32)
                 .px(6.0)
                 .items_center()
                 .children(|ui| {
@@ -175,6 +196,7 @@ impl CityPicker {
             let submitted = ui
                 .text_input(&mut self.query)
                 .placeholder("搜索城市，支持中文、拼音或英文")
+                .h(INPUT_HEIGHT as f32)
                 .autofocus()
                 .w_fill()
                 .submitted();
@@ -208,7 +230,7 @@ fn result_row(
         .container(
             Style::row()
                 .w_fill()
-                .h(48.0)
+                .h((RESULT_HEIGHT - 2) as f32)
                 .px(12.0)
                 .gap(12.0)
                 .items_center()

@@ -11,7 +11,6 @@ use picker::CityPicker;
 
 const HEADER: u32 = 36;
 const HERO: u32 = 88;
-const FORECAST: u32 = 76;
 const CITY_HEADING: u32 = 42;
 const CITY_ROW: u32 = 48;
 const FOOTER: u32 = 28;
@@ -62,13 +61,14 @@ pub enum WeatherUiAction {
 }
 
 pub fn weather_panel_height(board: &WeatherBoard, state: &WeatherUiState) -> u32 {
-    if state.picker.is_some() {
-        return 418;
+    if let Some(picker) = &state.picker {
+        return picker.height();
     }
-    28 + HEADER
+    super::PANEL_INSETS
+        + HEADER
         + HERO
         + 1
-        + FORECAST
+        + forecast_height(&board.cities()[state.selected].report)
         + 1
         + CITY_HEADING
         + CITY_ROW * board.cities().len().min(VISIBLE) as u32
@@ -177,6 +177,10 @@ fn temperature_range(ui: &mut Ui<'_>, theme: &OmarchyTheme, high: f64, low: f64,
         .text_color(theme.fg_darker(1.55));
 }
 
+fn forecast_height(report: &WeatherReport) -> u32 {
+    if report.days.is_empty() { 36 } else { 76 }
+}
+
 fn forecast(
     ui: &mut Ui<'_>,
     theme: &OmarchyTheme,
@@ -186,7 +190,7 @@ fn forecast(
 ) {
     ui.row()
         .w_fill()
-        .h(FORECAST as f32)
+        .h(forecast_height(report) as f32)
         .center()
         .children(|ui| {
             if report.days.is_empty() {
@@ -375,10 +379,8 @@ fn city_list(
     state: &mut WeatherUiState,
 ) -> Option<WeatherUiAction> {
     let mut action = None;
-    let list = ui
-        .list(board.cities().len())
+    let list = super::panel_list(ui, board.cities().len(), VISIBLE)
         .row_height(CITY_ROW as f32)
-        .fill()
         .show(|ui, index| {
             if let Some(request) = city_row(ui, theme, board, index, state) {
                 action = Some(request);

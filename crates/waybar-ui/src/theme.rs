@@ -26,7 +26,7 @@ impl Default for OmarchyTheme {
             accent: Color::hex(0x7aa2f7),
             urgent: Color::hex(0xf7768e),
             muted: Color::hex(0x565f89),
-            font_family: "JetBrainsMono Nerd Font".to_string(),
+            font_family: "SF Mono".to_string(),
             font_base_size: 13.0,
             window_corner_radius: 18.0,
             popup_shadow_softness: 28.0,
@@ -113,11 +113,12 @@ impl OmarchyTheme {
     pub fn font_set(&self) -> FontSet {
         let mut fonts = FontSet::default();
         fonts.ui = vec![
-            FontSpec::Name(self.font_family.clone().into()),
+            FontSpec::Name(self.font_family.clone()),
+            FontSpec::Name("JetBrainsMono Nerd Font".into()),
             FontSpec::Name("Noto Sans CJK SC".into()),
             FontSpec::Name("DejaVu Sans".into()),
         ];
-        fonts.mono = vec![FontSpec::Name(self.font_family.clone().into())];
+        fonts.mono = fonts.ui.clone();
         fonts
     }
 

@@ -1,4 +1,4 @@
-use chrono::{Datelike, Local, Weekday};
+use chrono::{Datelike, Local, NaiveDate, Weekday};
 use cpui::{FontWeight, Sizing, Style, Ui};
 use waybar_backends::clock::{
     CalendarCell, CalendarWeek, life_progress, month_grid, step_month, weekday_headers,
@@ -6,7 +6,7 @@ use waybar_backends::clock::{
 };
 use waybar_backends::config::ClockSettings;
 use waybar_ui::theme::{OmarchyTheme, with_alpha};
-use waybar_ui::widgets::{flat_progress_bar, panel_action_button, panel_chip_button};
+use waybar_ui::widgets::{ACTION_SIZE, flat_progress_bar, panel_action_button, panel_chip_button};
 
 const WEEK_W: f32 = 32.0;
 const GUTTER: f32 = 14.0;
@@ -15,6 +15,15 @@ const CELL_GAP: f32 = 2.0;
 const ROW_GAP: f32 = 3.0;
 const DAYS_LEFT: f32 = WEEK_W + GUTTER + 2.0 * CELL_GAP;
 const GRID_W: f32 = DAYS_LEFT + CELL * 7.0 + CELL_GAP * 6.0;
+
+const GAP: u32 = 8;
+const HERO: u32 = 64;
+const LINE: u32 = 16;
+const YEAR_TOP: u32 = 6;
+const EDIT_TOP: u32 = 4;
+const GRID_TOP: u32 = 12;
+const FOOTER_TOP: u32 = 4;
+pub const CALENDAR_WIDTH: u32 = super::PANEL_INSETS + GRID_W as u32;
 
 pub struct CalendarUiState {
     pub view_year: i32,
@@ -37,6 +46,38 @@ impl Default for CalendarUiState {
     }
 }
 
+impl CalendarUiState {
+    fn visible_weeks(&self, start_sunday: bool) -> usize {
+        let Some(first) = NaiveDate::from_ymd_opt(self.view_year, self.view_month, 1) else {
+            return 6;
+        };
+        let offset = if start_sunday {
+            first.weekday().num_days_from_sunday()
+        } else {
+            first.weekday().num_days_from_monday()
+        };
+        (offset + u32::from(first.num_days_in_month())).div_ceil(7) as usize
+    }
+}
+
+pub fn calendar_panel_height(settings: &ClockSettings, state: &CalendarUiState) -> u32 {
+    let sunday = settings.week_start_day.eq_ignore_ascii_case("sunday");
+    let rows = state.visible_weeks(sunday) as u32;
+    let grid = GRID_TOP + LINE + rows * (CELL + ROW_GAP) as u32;
+    let year = if state.editing_life {
+        EDIT_TOP + super::INPUT_HEIGHT
+    } else {
+        YEAR_TOP + LINE
+    };
+    let life = life_progress(
+        settings.birth_year,
+        settings.life_expectancy,
+        Local::now().year(),
+    );
+    let extra = if life.is_some() { GAP + LINE } else { 0 };
+    super::PANEL_INSETS + HERO + 3 * GAP + year + extra + grid + FOOTER_TOP + ACTION_SIZE
+}
+
 pub enum CalendarUiAction {
     None,
     ToggleWeekStart,
@@ -54,7 +95,7 @@ fn weekday_row(ui: &mut Ui<'_>, theme: &OmarchyTheme, start_sunday: bool) -> boo
         .items_center()
         .children(|ui| {
             let (_, week) = ui
-                .container(Style::row().size(WEEK_W, 16.0).center())
+                .container(Style::row().size(WEEK_W, LINE as f32).center())
                 .hover(|s| s.bg(theme.hover_fill()))
                 .children_with_response(|ui| {
                     ui.text("周")
@@ -63,9 +104,9 @@ fn weekday_row(ui: &mut Ui<'_>, theme: &OmarchyTheme, start_sunday: bool) -> boo
                         .text_color(theme.fg_darker(1.9));
                 });
             toggle = week.clicked();
-            ui.container(Style::row().size(GUTTER, 16.0));
+            ui.container(Style::row().size(GUTTER, LINE as f32));
             for title in weekday_headers(start_sunday) {
-                ui.container(Style::row().size(CELL, 16.0).center())
+                ui.container(Style::row().size(CELL, LINE as f32).center())
                     .children(|ui| {
                         ui.text(title)
                             .text_size(11.0)
@@ -179,9 +220,10 @@ pub fn render_calendar_panel(
     let muted_15 = theme.fg_darker(1.5);
     let start_sunday = settings.week_start_day.eq_ignore_ascii_case("sunday");
 
-    ui.column().w_fill().gap(8.0).items_center().children(|ui| {
+    let panel = ui.column().w_fill().gap(GAP as f32);
+    panel.items_center().children(|ui| {
         let (_, hero_resp) = ui
-            .container(Style::row().gap(22.0).items_center())
+            .container(Style::row().h(HERO as f32).gap(22.0).items_center())
             .children_with_response(|ui| {
                 ui.text("󰃭").text_size(48.0).text_color(fg);
                 ui.text(format!("{}月{}日", today.month(), today.day()))
@@ -197,7 +239,14 @@ pub fn render_calendar_panel(
         let yp = year_progress(today);
         if !state.editing_life {
             let (_, yr_resp) = ui
-                .container(Style::row().w(GRID_W).pt(6.0).gap(12.0).items_center())
+                .container(
+                    Style::row()
+                        .w(GRID_W)
+                        .h((YEAR_TOP + LINE) as f32)
+                        .pt(YEAR_TOP as f32)
+                        .gap(12.0)
+                        .items_center(),
+                )
                 .children_with_response(|ui| {
                     ui.text(format!("{}", today.year()))
                         .text_size(12.0)
@@ -223,18 +272,21 @@ pub fn render_calendar_panel(
         } else {
             ui.row()
                 .w(GRID_W)
-                .pt(4.0)
+                .pt(EDIT_TOP as f32)
                 .gap(8.0)
                 .items_center()
                 .children(|ui| {
                     ui.text("出生").text_size(12.0).text_color(muted_15);
                     ui.text_input(&mut state.birth_year_input)
                         .placeholder("年份")
+                        .h(super::INPUT_HEIGHT as f32)
                         .w(72.0);
                     ui.text("预期").text_size(12.0).text_color(muted_15);
                     ui.text_input(&mut state.life_exp_input)
                         .placeholder("90")
+                        .h(super::INPUT_HEIGHT as f32)
                         .w(56.0);
+                    ui.spacer();
                     if panel_chip_button(ui, theme, "保存", true) {
                         let by = state.birth_year_input.trim().parse::<i32>().unwrap_or(0);
                         let le = state
@@ -257,7 +309,8 @@ pub fn render_calendar_panel(
 
         if let Some(lp) = life_progress(settings.birth_year, settings.life_expectancy, today.year())
         {
-            ui.row().w(GRID_W).gap(12.0).items_center().children(|ui| {
+            let life = ui.row().w(GRID_W).h(LINE as f32).gap(12.0);
+            life.items_center().children(|ui| {
                 ui.text("人生").text_size(12.0).text_color(muted_15);
                 ui.container(Style::row().w(Sizing::FILL).items_center())
                     .children(|ui| {
@@ -271,14 +324,17 @@ pub fn render_calendar_panel(
         }
 
         let weeks = month_grid(state.view_year, state.view_month, start_sunday, today);
-        ui.column().w(GRID_W).pt(12.0).gap(ROW_GAP).children(|ui| {
+        let grid = ui.column().w(GRID_W).pt(GRID_TOP as f32).gap(ROW_GAP);
+        grid.children(|ui| {
             if weekday_row(ui, theme, start_sunday) {
                 action = CalendarUiAction::ToggleWeekStart;
             }
-            calendar_grid(ui, theme, state.view_month, &weeks);
+            let rows = state.visible_weeks(start_sunday);
+            calendar_grid(ui, theme, state.view_month, &weeks[..rows]);
         });
 
-        ui.row().w(GRID_W).pt(4.0).items_center().children(|ui| {
+        let footer = ui.row().w(GRID_W).pt(FOOTER_TOP as f32);
+        footer.items_center().children(|ui| {
             if panel_action_button(ui, theme, "󰅁", false) {
                 let (y, m) = step_month(state.view_year, state.view_month, -1);
                 state.view_year = y;

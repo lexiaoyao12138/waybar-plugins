@@ -7,6 +7,41 @@ pub mod network;
 pub mod quota;
 pub mod weather;
 
+pub const PANEL_PADDING: u32 = 14;
+const PANEL_INSETS: u32 = 2 * PANEL_PADDING;
+const INPUT_HEIGHT: u32 = 32;
+const PICKER_GAP: u32 = 10;
+const PICKER_HEADER: u32 = 32;
+const PICKER_TOP: u32 = PANEL_INSETS + PICKER_HEADER + INPUT_HEIGHT + 2 * PICKER_GAP;
+const RESULT_HEIGHT: u32 = 50;
+const RESULT_LIMIT: usize = 6;
+
+fn results_height(count: usize) -> u32 {
+    RESULT_HEIGHT * count.clamp(1, RESULT_LIMIT) as u32
+}
+
+fn panel_list<'u, 'a>(
+    ui: &'u mut cpui::Ui<'a>,
+    count: usize,
+    visible: usize,
+) -> cpui::List<'u, 'a> {
+    let list = ui.list(count).fill();
+    if count > visible {
+        list.scrollbar_gutter()
+    } else {
+        list
+    }
+}
+
+fn panel_scroll<'u, 'a>(ui: &'u mut cpui::Ui<'a>, overflow: bool) -> cpui::Container<'u, 'a> {
+    let body = ui.scroll().w_fill().h_fill();
+    if overflow {
+        body.scrollbar_gutter()
+    } else {
+        body
+    }
+}
+
 fn media_title(
     ui: &mut cpui::Ui<'_>,
     title: &str,

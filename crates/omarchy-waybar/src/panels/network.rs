@@ -2,7 +2,8 @@ use cpui::{Key, Sizing, Style, Ui};
 use waybar_backends::network::{NetworkSnapshot, format_bytes, format_rate, wifi_icon_for};
 use waybar_ui::theme::{OmarchyTheme, with_alpha};
 use waybar_ui::widgets::{
-    panel_action_button, panel_chip_button, panel_section_header, panel_separator, panel_toggle,
+    CHIP_HEIGHT, SECTION_HEADER_HEIGHT, panel_action_button, panel_chip_button,
+    panel_section_header, panel_separator, panel_toggle,
 };
 
 #[derive(Default)]
@@ -15,16 +16,63 @@ pub enum NetworkUiAction {
     None,
     ToggleWifi,
     Rescan,
-    Connect { ssid: String, password: Option<String> },
+    Connect {
+        ssid: String,
+        password: Option<String>,
+    },
     Disconnect,
     Forget(String),
     CopyText(String),
 }
 
-/// 1:1 replica of `plugins/network/qml/Panel.qml`:
-/// 1. Hero (26px icon + title + subtitle + Wi-Fi switch ONLY when wifi_station_available)
-/// 2. 2×4 Connection Details Grid (Ping/Loss, Receiving/Sending, Downloaded/Uploaded, IP/Gateway)
-/// 3. Wi-Fi list ONLY when wifi_station_available
+const MAX_PANEL_HEIGHT: u32 = 520;
+const HEADER: u32 = 36;
+const GAP: u32 = 12;
+const DETAIL: u32 = 14;
+const DETAIL_GAP: u32 = 4;
+const MESSAGE: u32 = 16;
+const PASSWORD_GAP: u32 = 8;
+
+fn wifi_row_height(known: bool) -> u32 {
+    if known { 40 } else { 32 }
+}
+
+pub fn network_panel_size(snap: &NetworkSnapshot, state: &NetworkUiState) -> (u32, u32) {
+    let width = if snap.wifi_station_available {
+        380
+    } else if !snap.interface_name.is_empty() || !snap.status_message.is_empty() {
+        352
+    } else {
+        200
+    };
+    (width, content_height(snap, state).min(MAX_PANEL_HEIGHT))
+}
+
+fn content_height(snap: &NetworkSnapshot, state: &NetworkUiState) -> u32 {
+    let mut height = super::PANEL_INSETS + HEADER;
+    if !snap.interface_name.is_empty() {
+        height += GAP + 3 * DETAIL + 2 * DETAIL_GAP;
+    }
+    if !snap.status_message.is_empty() {
+        height += GAP + MESSAGE;
+    }
+    if !snap.wifi_station_available {
+        return height;
+    }
+    if state.password_ssid.is_some() {
+        height += 2 * GAP + 1 + MESSAGE + super::INPUT_HEIGHT + CHIP_HEIGHT + 2 * PASSWORD_GAP;
+    }
+    height += 2 * GAP + 1 + SECTION_HEADER_HEIGHT;
+    if !snap.wifi_enabled || snap.wifi_networks.is_empty() {
+        height += GAP + MESSAGE;
+    } else {
+        for net in &snap.wifi_networks {
+            height += GAP + wifi_row_height(net.known);
+        }
+    }
+    height
+}
+
 pub fn render_network_panel(
     ui: &mut Ui<'_>,
     theme: &OmarchyTheme,
@@ -36,12 +84,14 @@ pub fn render_network_panel(
     let muted_14 = theme.fg_darker(1.4);
     let muted_15 = theme.fg_darker(1.5);
 
-    ui.scroll().w_fill().h_fill().children(|ui| {
-        ui.column().w_fill().gap(12.0).children(|ui| {
+    let body = super::panel_scroll(ui, content_height(snap, state) > MAX_PANEL_HEIGHT);
+    body.children(|ui| {
+        ui.column().w_fill().gap(GAP as f32).children(|ui| {
             // 1. Hero
-            ui.row().w_fill().gap(14.0).items_center().children(|ui| {
+            let header = ui.row().w_fill().h(HEADER as f32).gap(14.0);
+            header.items_center().children(|ui| {
                 ui.text(snap.icon()).text_size(26.0).text_color(fg);
-                ui.column().gap(2.0).children(|ui| {
+                ui.column().w_fill().gap(2.0).children(|ui| {
                     let title = if snap.kind == "wifi" {
                         if snap.connected_ssid.is_empty() {
                             "Wi-Fi"
@@ -51,20 +101,23 @@ pub fn render_network_panel(
                     } else if snap.kind == "ethernet" {
                         "以太网"
                     } else {
-                        "未连接"
+                        "网络"
                     };
                     let subtitle = if snap.kind == "wifi" || snap.kind == "ethernet" {
                         "已连接"
                     } else {
                         "未连接"
                     };
-                    ui.text(title).text_size(15.0).font_bold().text_color(fg);
+                    ui.text(title)
+                        .truncate()
+                        .text_size(15.0)
+                        .font_bold()
+                        .text_color(fg);
                     ui.text(subtitle)
                         .text_size(11.0)
                         .font_bold()
                         .text_color(muted_14);
                 });
-                ui.spacer();
                 if snap.wifi_station_available {
                     if panel_action_button(ui, theme, "󰑐", snap.scanning) {
                         action = NetworkUiAction::Rescan;
@@ -76,7 +129,6 @@ pub fn render_network_panel(
                 }
             });
 
-            // 2. 2×4 Connection Details Grid (matching Panel.qml)
             if !snap.interface_name.is_empty() {
                 let ip_val = if snap.ip_address.is_empty() {
                     "--".to_string()
@@ -89,7 +141,7 @@ pub fn render_network_panel(
                     snap.gateway.clone()
                 };
 
-                ui.column().w_fill().gap(4.0).children(|ui| {
+                ui.column().w_fill().gap(DETAIL_GAP as f32).children(|ui| {
                     detail_pair_row(
                         ui,
                         muted_15,
@@ -109,7 +161,7 @@ pub fn render_network_panel(
                         &format_bytes(snap.tx_bytes),
                     );
                     // IP & Gateway (clickable to copy)
-                    ui.row().w_fill().gap(12.0).children(|ui| {
+                    ui.row().w_fill().h(DETAIL as f32).gap(12.0).children(|ui| {
                         ui.row().w_fill().gap(6.0).children(|ui| {
                             ui.text("IP").text_size(11.0).text_color(muted_15);
                             ui.spacer();
@@ -148,6 +200,9 @@ pub fn render_network_panel(
 
             if !snap.status_message.is_empty() {
                 ui.text(&snap.status_message)
+                    .w_fill()
+                    .truncate()
+                    .line_height(MESSAGE as f32)
                     .text_size(11.0)
                     .text_color(theme.urgent);
             }
@@ -156,13 +211,17 @@ pub fn render_network_panel(
             if snap.wifi_station_available {
                 if let Some(ssid) = state.password_ssid.clone() {
                     panel_separator(ui, theme);
-                    ui.column().w_fill().gap(8.0).children(|ui| {
+                    let form = ui.column().w_fill().gap(PASSWORD_GAP as f32);
+                    form.children(|ui| {
                         ui.text(format!("输入 {ssid} 的密码"))
+                            .truncate()
+                            .line_height(MESSAGE as f32)
                             .text_size(12.0)
                             .font_semibold()
                             .text_color(fg);
                         ui.text_input(&mut state.password_input)
                             .placeholder("Wi-Fi 密码")
+                            .h(super::INPUT_HEIGHT as f32)
                             .w_fill();
                         if ui.key_pressed(Key::Enter) {
                             let pw = std::mem::take(&mut state.password_input);
@@ -192,11 +251,15 @@ pub fn render_network_panel(
                 panel_separator(ui, theme);
                 panel_section_header(ui, theme, "WI-FI");
 
-                if !snap.wifi_enabled {
-                    ui.text("Wi-Fi 已关闭").text_size(12.0).text_color(muted_15);
-                } else if snap.wifi_networks.is_empty() {
-                    ui.text("正在扫描附近网络…")
+                if !snap.wifi_enabled || snap.wifi_networks.is_empty() {
+                    let hint = if snap.wifi_enabled {
+                        "正在扫描附近网络…"
+                    } else {
+                        "Wi-Fi 已关闭"
+                    };
+                    ui.text(hint)
                         .text_size(12.0)
+                        .line_height(MESSAGE as f32)
                         .text_color(muted_15);
                 } else {
                     for net in &snap.wifi_networks {
@@ -209,7 +272,7 @@ pub fn render_network_panel(
                             Style::row()
                                 .w(Sizing::FILL)
                                 .px(10.0)
-                                .py(6.0)
+                                .h(wifi_row_height(net.known) as f32)
                                 .gap(8.0)
                                 .items_center()
                                 .bg(bg),
@@ -222,10 +285,7 @@ pub fn render_network_panel(
                                     ui.text(wifi_icon_for(net.strength))
                                         .text_size(14.0)
                                         .text_color(if net.connected { theme.accent } else { fg });
-                                    ui.text(&net.ssid)
-                                        .text_size(12.0)
-                                        .truncate()
-                                        .text_color(fg);
+                                    ui.text(&net.ssid).text_size(12.0).truncate().text_color(fg);
                                     ui.spacer();
                                     if net.secured {
                                         ui.text("󰌾").text_size(11.0).text_color(muted_15);
@@ -270,7 +330,7 @@ fn detail_pair_row(
     l2: &str,
     v2: &str,
 ) {
-    ui.row().w_fill().gap(12.0).children(|ui| {
+    ui.row().w_fill().h(DETAIL as f32).gap(12.0).children(|ui| {
         ui.row().w_fill().gap(6.0).children(|ui| {
             ui.text(l1).text_size(11.0).text_color(label_color);
             ui.spacer();

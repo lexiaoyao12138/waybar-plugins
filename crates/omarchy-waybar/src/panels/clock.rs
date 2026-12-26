@@ -7,9 +7,11 @@ use waybar_backends::world_clock::{Zone, available_zones, day_label};
 use waybar_ui::theme::{OmarchyTheme, with_alpha};
 use waybar_ui::widgets::{panel_action_button, panel_separator, panel_text_action_button};
 
-const HERO: u32 = 140;
-const HEADING: u32 = 46;
-const ROW: u32 = 62;
+use super::{INPUT_HEIGHT, PICKER_GAP, PICKER_HEADER, PICKER_TOP, RESULT_HEIGHT, results_height};
+
+const HERO: u32 = 134;
+const HEADING: u32 = 42;
+const ROW: u32 = 56;
 const VISIBLE: usize = 6;
 
 #[derive(Default)]
@@ -20,9 +22,9 @@ pub struct ClockUiState {
     pub show_latest: bool,
 }
 
-#[derive(Default)]
 pub struct ZonePicker {
     query: String,
+    results: Vec<&'static Zone>,
     selected: usize,
 }
 
@@ -32,10 +34,10 @@ pub enum ClockAction {
 }
 
 pub fn clock_panel_height(state: &ClockUiState, zones: &[&Zone]) -> u32 {
-    if state.picker.is_some() {
-        return 413;
+    if let Some(picker) = &state.picker {
+        return PICKER_TOP + results_height(picker.results.len());
     }
-    28 + HERO + 1 + HEADING + ROW * zones.len().min(VISIBLE) as u32
+    super::PANEL_INSETS + HERO + 1 + HEADING + ROW * zones.len().min(VISIBLE) as u32
 }
 
 fn clock_face(ui: &mut Ui<'_>, theme: &OmarchyTheme, now: DateTime<Local>) {
@@ -179,10 +181,16 @@ fn picker(
     let submitted = ui
         .text_input(&mut state.query)
         .placeholder("搜索城市或时区，如 Tokyo、Europe/London")
+        .h(INPUT_HEIGHT as f32)
         .autofocus()
         .w_fill()
         .submitted();
-    let zones = available_zones(extra, &state.query);
+    let changed = state.query != old_query;
+    if changed {
+        state.results = available_zones(extra, &state.query);
+        state.selected = 0;
+    }
+    let zones = &state.results;
     if zones.is_empty() {
         ui.container(Style::row().w_fill().h_fill().center())
             .children(|ui| {
@@ -192,10 +200,7 @@ fn picker(
             });
         return None;
     }
-    let changed = state.query != old_query;
-    if changed {
-        state.selected = 0;
-    } else if down {
+    if down {
         state.selected += 1;
     } else if up {
         state.selected = state.selected.saturating_sub(1);
@@ -204,7 +209,9 @@ fn picker(
     if submitted || ui.key_pressed(Key::Enter) {
         return Some(ClockAction::Add(zones[state.selected].id()));
     }
-    let list = ui.list(zones.len()).row_height(50.0).fill().show(|ui, i| {
+    let results =
+        super::panel_list(ui, zones.len(), super::RESULT_LIMIT).row_height(RESULT_HEIGHT as f32);
+    let list = results.show(|ui, i| {
         let zone = zones[i];
         let time = zone.at(now);
         let bg = if i == state.selected {
@@ -216,7 +223,7 @@ fn picker(
             .container(
                 Style::row()
                     .w_fill()
-                    .h(48.0)
+                    .h((RESULT_HEIGHT - 2) as f32)
                     .px(10.0)
                     .gap(14.0)
                     .items_center()
@@ -262,10 +269,11 @@ pub fn render_clock_panel(
     let now = Local::now();
     let mut action = None;
     if state.picker.is_some() {
-        ui.column().w_fill().h_fill().gap(10.0).children(|ui| {
+        let panel = ui.column().w_fill().h_fill().gap(PICKER_GAP as f32);
+        panel.children(|ui| {
             ui.row()
                 .w_fill()
-                .h(32.0)
+                .h(PICKER_HEADER as f32)
                 .px(6.0)
                 .items_center()
                 .children(|ui| {
@@ -274,15 +282,17 @@ pub fn render_clock_panel(
                         .font_bold()
                         .text_color(theme.foreground);
                     ui.spacer();
+                    if state.save_error {
+                        ui.text("时区保存失败")
+                            .text_size(12.0)
+                            .text_color(theme.urgent);
+                    }
                     if panel_text_action_button(ui, theme, "取消", true) {
                         state.picker = None;
                         state.save_error = false;
                         ui.request_repaint();
                     }
                 });
-            if state.save_error {
-                ui.text("时区保存失败").text_color(theme.urgent);
-            }
             if let Some(query) = &mut state.picker {
                 action = picker(ui, theme, query, extra, now.to_utc());
             }
@@ -316,16 +326,18 @@ pub fn render_clock_panel(
                     }
                 }
                 if panel_text_action_button(ui, theme, "+ 添加时区", true) {
-                    state.picker = Some(ZonePicker::default());
+                    state.picker = Some(ZonePicker {
+                        query: String::new(),
+                        results: available_zones(extra, ""),
+                        selected: 0,
+                    });
                     state.editing = false;
                     state.save_error = false;
                     ui.request_repaint();
                 }
             });
-        let list = ui
-            .list(zones.len())
+        let list = super::panel_list(ui, zones.len(), VISIBLE)
             .row_height(ROW as f32)
-            .fill()
             .show(|ui, i| {
                 if let Some(request) = zone_row(ui, theme, now, zones[i], state.editing) {
                     action = Some(request);

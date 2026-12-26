@@ -6,10 +6,12 @@ use waybar_ui::widgets::{
     panel_toggle,
 };
 
+const MAX_PANEL_HEIGHT: u32 = 460;
 const HEADER_HEIGHT: u32 = 38;
 const GROUP_HEIGHT: u32 = 25;
 const ROW_HEIGHT: u32 = 40;
 const GAP: u32 = 10;
+const HINT_HEIGHT: u32 = 16;
 
 #[derive(Default)]
 pub struct BluetoothUiState {
@@ -88,17 +90,22 @@ impl BluetoothUiState {
     }
 }
 
-pub fn bluetooth_panel_height(snap: &BluetoothSnapshot) -> u32 {
-    let mut height = 28 + HEADER_HEIGHT;
+pub fn bluetooth_panel_size(snap: &BluetoothSnapshot) -> (u32, u32) {
+    let width = if snap.power == Power::On { 380 } else { 280 };
+    (width, content_height(snap).min(MAX_PANEL_HEIGHT))
+}
+
+fn content_height(snap: &BluetoothSnapshot) -> u32 {
+    let mut height = super::PANEL_INSETS + HEADER_HEIGHT;
     if snap.power != Power::On {
         return height;
     }
     height += 2 * GAP + 1;
     if snap.devices.is_empty() {
-        return height + 24;
+        return height + HINT_HEIGHT;
     }
     let sections = snap.devices.chunk_by(|a, b| a.group == b.group).count();
-    (height + sections as u32 * GROUP_HEIGHT + snap.devices.len() as u32 * ROW_HEIGHT).min(460)
+    height + sections as u32 * GROUP_HEIGHT + snap.devices.len() as u32 * ROW_HEIGHT
 }
 
 fn status(snap: &BluetoothSnapshot, state: &BluetoothUiState) -> String {
@@ -355,11 +362,13 @@ pub fn render_bluetooth_panel(
                     "点击“扫描”查找附近设备"
                 };
                 ui.text(hint)
+                    .line_height(HINT_HEIGHT as f32)
                     .text_size(12.0)
                     .text_color(theme.fg_darker(1.4));
                 return;
             }
-            ui.scroll().w_fill().h_fill().children(|ui| {
+            let body = super::panel_scroll(ui, content_height(snap) > MAX_PANEL_HEIGHT);
+            body.children(|ui| {
                 if let Some(request) = device_list(ui, theme, &snap.devices, state, moved) {
                     action = Some(BluetoothUiAction::Run(request));
                 }

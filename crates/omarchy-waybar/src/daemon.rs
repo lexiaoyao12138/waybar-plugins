@@ -38,14 +38,19 @@ use waybar_backends::world_clock::{Zone, selected_zones};
 use waybar_ipc::{BAR_BUTTONS, make_bar_line};
 use waybar_ui::{DaemonApp, OmarchyTheme, PopupAlign, PopupGeometry};
 
-use crate::panels::audio::{AudioUiAction, render_audio_panel};
+use crate::panels::PANEL_PADDING;
+use crate::panels::audio::{AudioUiAction, audio_panel_height, render_audio_panel};
 use crate::panels::bluetooth::{
-    BluetoothUiAction, BluetoothUiState, bluetooth_panel_height, render_bluetooth_panel,
+    BluetoothUiAction, BluetoothUiState, bluetooth_panel_size, render_bluetooth_panel,
 };
-use crate::panels::calendar::{CalendarUiAction, CalendarUiState, render_calendar_panel};
+use crate::panels::calendar::{
+    CALENDAR_WIDTH, CalendarUiAction, CalendarUiState, calendar_panel_height, render_calendar_panel,
+};
 use crate::panels::clock::{ClockAction, ClockUiState, clock_panel_height, render_clock_panel};
-use crate::panels::media::{MediaUiState, media_panel_height, render_media_panel};
-use crate::panels::network::{NetworkUiAction, NetworkUiState, render_network_panel};
+use crate::panels::media::{MediaUiState, media_panel_size, render_media_panel};
+use crate::panels::network::{
+    NetworkUiAction, NetworkUiState, network_panel_size, render_network_panel,
+};
 use crate::panels::quota::{QuotaUiAction, quota_panel_height, render_quota_panel};
 use crate::panels::weather::{
     WeatherUiAction, WeatherUiState, render_weather_panel, weather_panel_height,
@@ -397,75 +402,42 @@ impl OmarchyDaemonApp {
     }
 
     fn geometry_for(&self, panel: &str) -> PopupGeometry {
-        match panel {
-            "clock" => PopupGeometry {
-                card_width: 418,
-                card_height: clock_panel_height(&self.clock_ui, &self.zones),
-                align: PopupAlign::Center,
-            },
-            "date" => {
-                let extra_life = if self.config.clock.birth_year > 0 { 26 } else { 0 };
-                PopupGeometry {
-                    card_width: 560,
-                    card_height: 540 + extra_life,
-                    align: PopupAlign::Center,
-                }
-            }
-            "weather" => PopupGeometry {
-                card_width: 472,
-                card_height: weather_panel_height(&self.weather, &self.weather_ui),
-                align: PopupAlign::Center,
-            },
-            "media" => PopupGeometry {
-                card_width: 510,
-                card_height: media_panel_height(&self.media_sources()),
-                align: PopupAlign::Center,
-            },
-            "audio" => {
-                let mut h: u32 = 150 + (self.audio.sinks.len() as u32 * 32);
-                if self.audio.has_input || !self.audio.sources.is_empty() {
-                    h += 75 + (self.audio.sources.len() as u32 * 32);
-                }
-                if !self.audio.streams.is_empty() {
-                    h += 42 + (self.audio.streams.len() as u32 * 52);
-                }
-                PopupGeometry {
-                    card_width: 380,
-                    card_height: h.clamp(220, 560),
-                    align: PopupAlign::Right,
-                }
-            }
-            "bluetooth" => PopupGeometry {
-                card_width: 380,
-                card_height: bluetooth_panel_height(&self.bluetooth),
-                align: PopupAlign::Right,
-            },
-            "network" => {
-                let h = if !self.network.wifi_station_available {
-                    if self.network.interface_name.is_empty() { 96 } else { 156 }
-                } else {
-                    let rows = self.network.wifi_networks.len().clamp(1, 7) as u32;
-                    let pw = if self.network_ui.password_ssid.is_some() { 95 } else { 0 };
-                    210 + rows * 32 + pw
-                };
-                PopupGeometry {
-                    card_width: 380,
-                    card_height: h.clamp(96, 520),
-                    align: PopupAlign::Right,
-                }
-            }
+        let ((card_width, card_height), align) = match panel {
+            "clock" => (
+                (418, clock_panel_height(&self.clock_ui, &self.zones)),
+                PopupAlign::Center,
+            ),
+            "date" => (
+                (
+                    CALENDAR_WIDTH,
+                    calendar_panel_height(&self.config.clock, &self.calendar_ui),
+                ),
+                PopupAlign::Center,
+            ),
+            "weather" => (
+                (472, weather_panel_height(&self.weather, &self.weather_ui)),
+                PopupAlign::Center,
+            ),
+            "media" => (media_panel_size(&self.media_sources()), PopupAlign::Center),
+            "audio" => ((380, audio_panel_height(&self.audio)), PopupAlign::Right),
+            "bluetooth" => (bluetooth_panel_size(&self.bluetooth), PopupAlign::Right),
+            "network" => (
+                network_panel_size(&self.network, &self.network_ui),
+                PopupAlign::Right,
+            ),
             _ => {
                 let snap = match panel {
                     "codex" => &self.codex,
                     "antigravity-claude" => &self.antigravity_claude,
                     _ => &self.antigravity_gemini,
                 };
-                PopupGeometry {
-                    card_width: 380,
-                    card_height: quota_panel_height(snap),
-                    align: PopupAlign::Center,
-                }
+                ((380, quota_panel_height(snap)), PopupAlign::Center)
             }
+        };
+        PopupGeometry {
+            card_width,
+            card_height,
+            align,
         }
     }
 
@@ -954,7 +926,7 @@ impl App for OmarchyDaemonApp {
                         waybar_ui::widgets::paint_superellipse_card(ui, card_w, card_h, &theme);
 
                         // Layer 2: Panel content on top
-                        ui.container(Style::column().w(card_w).h(card_h).p(14.0))
+                        ui.container(Style::column().w(card_w).h(card_h).p(PANEL_PADDING as f32))
                             .children(|ui| match panel_id.as_str() {
                         "codex" => match render_quota_panel(ui, &theme, &self.codex, self.quota_render_time) {
                             QuotaUiAction::Refresh => self.trigger_codex_refresh(),

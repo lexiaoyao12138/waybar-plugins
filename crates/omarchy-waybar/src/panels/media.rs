@@ -8,8 +8,8 @@ use waybar_ui::widgets::panel_separator;
 const SIDE: f32 = 40.0;
 const INSET: f32 = 12.0;
 const HEADER: u32 = 38;
-const ROW: u32 = 90;
-const COMPACT_ROW: u32 = 66;
+const ROW: u32 = 82;
+const COMPACT_ROW: u32 = 60;
 const LIST_GAP: u32 = 6;
 const VISIBLE: usize = 5;
 
@@ -27,9 +27,13 @@ fn row_height(source: Source<'_>) -> u32 {
     }
 }
 
-pub fn media_panel_height(items: &[Source<'_>]) -> u32 {
+pub fn media_panel_size(items: &[Source<'_>]) -> (u32, u32) {
+    let top = super::PANEL_INSETS + HEADER + 1 + LIST_GAP;
+    if items.is_empty() {
+        return (280, top + 36);
+    }
     let rows: u32 = items.iter().copied().take(VISIBLE).map(row_height).sum();
-    28 + HEADER + 1 + LIST_GAP + rows.max(COMPACT_ROW)
+    (510, top + rows)
 }
 
 impl MediaUiState {
@@ -430,10 +434,8 @@ pub fn render_media_panel(
             request = Some(action);
         }
         let now = Instant::now();
-        let list = ui
-            .list(items.len())
+        let list = super::panel_list(ui, items.len(), VISIBLE)
             .estimated_row_height(ROW as f32)
-            .fill()
             .row_key(|index| items[index].target())
             .show(|ui, index| {
                 if let Some(action) = media_row(ui, theme, items[index], state, now) {
