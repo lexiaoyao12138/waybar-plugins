@@ -14,10 +14,6 @@ pub struct ClockSettings {
     #[serde(default = "default_week_start")]
     pub week_start_day: String,
     #[serde(default)]
-    pub birth_year: i32,
-    #[serde(default = "default_life_expectancy")]
-    pub life_expectancy: i32,
-    #[serde(default)]
     pub world_time_zones: Vec<String>,
 }
 
@@ -33,18 +29,12 @@ fn default_week_start() -> String {
     "monday".to_string()
 }
 
-fn default_life_expectancy() -> i32 {
-    90
-}
-
 impl Default for ClockSettings {
     fn default() -> Self {
         Self {
             format: default_clock_format(),
             format_alt: default_clock_format_alt(),
             week_start_day: default_week_start(),
-            birth_year: 0,
-            life_expectancy: default_life_expectancy(),
             world_time_zones: Vec::new(),
         }
     }

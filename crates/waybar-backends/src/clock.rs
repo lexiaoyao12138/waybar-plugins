@@ -95,14 +95,6 @@ pub fn year_progress(date: NaiveDate) -> f32 {
     (date.ordinal() as f32 / days_in_year).clamp(0.0, 1.0)
 }
 
-pub fn life_progress(birth_year: i32, life_expectancy: i32, current_year: i32) -> Option<f32> {
-    if birth_year <= 0 || life_expectancy <= 0 {
-        return None;
-    }
-    let age = (current_year - birth_year).max(0) as f32;
-    Some((age / life_expectancy as f32).clamp(0.0, 1.0))
-}
-
 #[derive(Debug, Clone)]
 pub struct CalendarCell {
     pub date: NaiveDate,
@@ -118,6 +110,8 @@ pub struct CalendarWeek {
     pub days: [CalendarCell; 7],
 }
 
+pub const MONTH_GRID_ROWS: usize = 6;
+
 pub fn month_grid(year: i32, month: u32, start_sunday: bool, today: NaiveDate) -> Vec<CalendarWeek> {
     let first = NaiveDate::from_ymd_opt(year, month, 1).unwrap_or(today);
     let offset = if start_sunday {
@@ -126,9 +120,9 @@ pub fn month_grid(year: i32, month: u32, start_sunday: bool, today: NaiveDate) -
         first.weekday().num_days_from_monday() as i64
     };
     let start = first - chrono::Duration::days(offset);
-    let mut weeks = Vec::with_capacity(6);
-    for w in 0..6 {
-        let week_start = start + chrono::Duration::days(w * 7);
+    let mut weeks = Vec::with_capacity(MONTH_GRID_ROWS);
+    for w in 0..MONTH_GRID_ROWS {
+        let week_start = start + chrono::Duration::weeks(w as i64);
         let iso_week = week_start.iso_week().week();
         let days = std::array::from_fn(|d| {
             let dt = week_start + chrono::Duration::days(d as i64);

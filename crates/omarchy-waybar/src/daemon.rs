@@ -44,7 +44,7 @@ use crate::panels::bluetooth::{
     BluetoothUiAction, BluetoothUiState, bluetooth_panel_size, render_bluetooth_panel,
 };
 use crate::panels::calendar::{
-    CALENDAR_WIDTH, CalendarUiAction, CalendarUiState, calendar_panel_height, render_calendar_panel,
+    CALENDAR_HEIGHT, CALENDAR_WIDTH, CalendarUiAction, CalendarUiState, render_calendar_panel,
 };
 use crate::panels::clock::{ClockAction, ClockUiState, clock_panel_height, render_clock_panel};
 use crate::panels::media::{MediaUiState, media_panel_size, render_media_panel};
@@ -383,7 +383,6 @@ impl OmarchyDaemonApp {
         self.clock_ui = ClockUiState::default();
         self.weather_ui = WeatherUiState::default();
         self.media_ui = MediaUiState::default();
-        self.calendar_ui.editing_life = false;
         let bluetooth_open = panel == Some("bluetooth");
         if bluetooth_open != (self.active_panel.as_deref() == Some("bluetooth")) {
             self.bluetooth_ui.reset();
@@ -407,13 +406,7 @@ impl OmarchyDaemonApp {
                 (418, clock_panel_height(&self.clock_ui, &self.zones)),
                 PopupAlign::Center,
             ),
-            "date" => (
-                (
-                    CALENDAR_WIDTH,
-                    calendar_panel_height(&self.config.clock, &self.calendar_ui),
-                ),
-                PopupAlign::Center,
-            ),
+            "date" => ((CALENDAR_WIDTH, CALENDAR_HEIGHT), PopupAlign::Center),
             "weather" => (
                 (472, weather_panel_height(&self.weather, &self.weather_ui)),
                 PopupAlign::Center,
@@ -454,7 +447,6 @@ impl OmarchyDaemonApp {
                 let today = Local::now().date_naive();
                 self.calendar_ui.view_year = today.year();
                 self.calendar_ui.view_month = today.month();
-                self.calendar_ui.editing_life = false;
             }
             "media" | "audio" => self.refresh_media(),
             "network" => self.trigger_network_refresh(true),
@@ -835,7 +827,6 @@ impl DaemonApp for OmarchyDaemonApp {
         if self.active_panel.is_none() {
             return Vec::new();
         }
-        self.calendar_ui.editing_life = false;
         self.network_ui.password_ssid = None;
         self.network_ui.password_input.clear();
         self.set_active_panel(None)
@@ -850,7 +841,6 @@ impl App for OmarchyDaemonApp {
 
         let editing_text = self.clock_ui.picker.is_some()
             || self.weather_ui.picker.is_some()
-            || self.calendar_ui.editing_life
             || self.network_ui.password_ssid.is_some();
 
         if ui.key_pressed(Key::Escape) {
@@ -864,7 +854,6 @@ impl App for OmarchyDaemonApp {
                 return;
             }
             if editing_text {
-                self.calendar_ui.editing_life = false;
                 self.network_ui.password_ssid = None;
             } else {
                 let _ = self.close_panel();
@@ -982,12 +971,6 @@ impl App for OmarchyDaemonApp {
                                         } else {
                                             "sunday".to_owned()
                                         };
-                                    });
-                                }
-                                CalendarUiAction::SaveLife { birth_year, life_expectancy } => {
-                                    self.save_clock_change(|s| {
-                                        s.birth_year = birth_year;
-                                        s.life_expectancy = life_expectancy;
                                     });
                                 }
                                 CalendarUiAction::None => {}
