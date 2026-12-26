@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -27,9 +28,8 @@ use waybar_backends::quota::{
     QuotaSnapshot, fetch_antigravity_quotas, fetch_codex_quota, now_unix_secs,
 };
 use waybar_backends::weather::{
-    CitySuggestion, SavedLocation, WeatherConfig, WeatherReport, fetch_weather, load_location,
-    load_weather_config, notify_weather_status, save_location, save_weather_config, search_cities,
-    weather_bar_line,
+    self, CitySuggestion, WeatherBoard, WeatherReport, fetch_weather, notify_weather_status,
+    search_cities, weather_bar_line,
 };
 use waybar_backends::world_clock::{Zone, selected_zones};
 use waybar_ui::{DaemonApp, OmarchyTheme, PopupAlign, PopupGeometry};
@@ -42,12 +42,15 @@ use crate::panels::calendar::{CalendarUiAction, CalendarUiState, render_calendar
 use crate::panels::clock::{ClockAction, ClockUiState, clock_panel_height, render_clock_panel};
 use crate::panels::network::{NetworkUiAction, NetworkUiState, render_network_panel};
 use crate::panels::quota::{QuotaUiAction, quota_panel_height, render_quota_panel};
-use crate::panels::weather::{WeatherUiAction, WeatherUiState, render_weather_panel};
+use crate::panels::weather::{
+    WeatherUiAction, WeatherUiState, render_weather_panel, weather_panel_height,
+};
 
 pub enum BackendEvent {
     Codex(Result<QuotaSnapshot, String>),
     Antigravity(Result<HashMap<String, QuotaSnapshot>, String>),
-    Weather(Result<WeatherReport, String>),
+    Weather(u64, Result<WeatherReport, String>),
+    WeatherBarChanged,
     WeatherSearch(String, Result<Vec<CitySuggestion>, String>),
     Audio(AudioSnapshot),
     Bluetooth(BluetoothSnapshot),
@@ -75,9 +78,8 @@ pub struct OmarchyDaemonApp {
     last_codex_refresh: Instant,
     last_agy_refresh: Instant,
 
-    weather_loc: SavedLocation,
-    weather_cfg: WeatherConfig,
-    weather: WeatherReport,
+    weather: WeatherBoard,
+    weather_search: mpsc::Sender<String>,
     weather_ui: WeatherUiState,
     last_weather_refresh: Instant,
 
@@ -95,15 +97,15 @@ impl OmarchyDaemonApp {
         let config = load_config();
         let clock_bar = clock_lines(&config.clock, None, Local::now());
         let zones = selected_zones(&config.clock.world_time_zones);
-        let weather_loc = load_location();
-        let weather_cfg = load_weather_config();
+        let weather = WeatherBoard::open(weather::location_file_path(), weather::config_file_path());
+        let weather_search = city_search_worker(tx.clone());
         let now = Instant::now();
         let bt_tx = tx.clone();
         let bluetooth_monitor = BluetoothMonitor::start(move |snapshot| {
             bt_tx.send(BackendEvent::Bluetooth(snapshot)).is_ok()
         });
 
-        let app = Self {
+        let mut app = Self {
             theme,
             config,
             active_panel: None,
@@ -118,9 +120,8 @@ impl OmarchyDaemonApp {
             quota_render_time: 0,
             last_codex_refresh: now,
             last_agy_refresh: now,
-            weather_loc,
-            weather_cfg,
-            weather: WeatherReport::default(),
+            weather,
+            weather_search,
             weather_ui: WeatherUiState::default(),
             last_weather_refresh: now,
             audio: AudioSnapshot::default(),
@@ -136,7 +137,7 @@ impl OmarchyDaemonApp {
         app
     }
 
-    fn spawn_initial_workers(&self) {
+    fn spawn_initial_workers(&mut self) {
         self.trigger_codex_refresh();
         self.trigger_antigravity_refresh();
         self.trigger_weather_refresh();
@@ -205,12 +206,62 @@ impl OmarchyDaemonApp {
         });
     }
 
-    fn trigger_weather_refresh(&self) {
-        let tx = self.tx.clone();
-        let loc = self.weather_loc.clone();
-        thread::spawn(move || {
-            let _ = tx.send(BackendEvent::Weather(fetch_weather(&loc)));
-        });
+    fn trigger_weather_refresh(&mut self) {
+        self.last_weather_refresh = Instant::now();
+        self.weather.refresh_all();
+        self.fetch_pending_cities();
+    }
+
+    fn fetch_pending_cities(&mut self) {
+        while let Some(request) = self.weather.next_request() {
+            let tx = self.tx.clone();
+            thread::spawn(move || {
+                let result = fetch_weather(&request.location);
+                let _ = tx.send(BackendEvent::Weather(request.id, result));
+            });
+        }
+    }
+
+    fn weather_line(&self) -> String {
+        weather_bar_line(
+            &self.weather.primary().report,
+            self.weather.imperial(),
+            self.active_panel.as_deref() == Some("weather"),
+        )
+    }
+
+    fn handle_weather_action(&mut self, action: WeatherUiAction) -> std::io::Result<()> {
+        use WeatherUiAction::*;
+        let update_bar = matches!(action, ToggleUnit | SetPrimary(_) | AutoLocate);
+        match action {
+            Refresh => self.trigger_weather_refresh(),
+            ToggleUnit => self.weather.toggle_unit()?,
+            Search(query) => {
+                let _ = self.weather_search.send(query);
+            }
+            Add(location) => {
+                let index = self.weather.add(location)?;
+                self.weather_ui.select(index);
+                self.fetch_pending_cities();
+            }
+            Remove(index) => {
+                self.weather.remove(index)?;
+                self.weather_ui.removed(index, self.weather.cities().len());
+            }
+            SetPrimary(index) => {
+                self.weather.set_primary(index)?;
+                self.weather_ui.select(0);
+            }
+            AutoLocate => {
+                self.weather.auto_locate()?;
+                self.weather_ui.select(0);
+                self.fetch_pending_cities();
+            }
+        }
+        if update_bar {
+            let _ = self.tx.send(BackendEvent::WeatherBarChanged);
+        }
+        Ok(())
     }
 
     fn trigger_audio_refresh(&self) {
@@ -275,6 +326,7 @@ impl OmarchyDaemonApp {
     fn set_active_panel(&mut self, panel: Option<&str>) {
         if self.active_panel.as_deref() != panel {
             self.clock_ui = ClockUiState::default();
+            self.weather_ui = WeatherUiState::default();
             self.calendar_ui.editing_life = false;
         }
         let bluetooth_open = panel == Some("bluetooth");
@@ -283,10 +335,6 @@ impl OmarchyDaemonApp {
             self.bluetooth_monitor.set_scanning(bluetooth_open);
         }
         self.active_panel = panel.map(str::to_owned);
-    }
-
-    fn is_imperial(&self) -> bool {
-        self.weather_cfg.unit.eq_ignore_ascii_case("imperial")
     }
 
     fn geometry_for(&self, panel: &str) -> PopupGeometry {
@@ -304,18 +352,11 @@ impl OmarchyDaemonApp {
                     align: PopupAlign::Center,
                 }
             }
-            "weather" => {
-                let h = if self.weather_ui.editing_location {
-                    380 + (self.weather_ui.suggestions.len().min(5) as u32 * 30)
-                } else {
-                    290
-                };
-                PopupGeometry {
-                    card_width: 480,
-                    card_height: h,
-                    align: PopupAlign::Center,
-                }
-            }
+            "weather" => PopupGeometry {
+                card_width: 472,
+                card_height: weather_panel_height(&self.weather, &self.weather_ui),
+                align: PopupAlign::Center,
+            },
             "audio" => {
                 let mut h: u32 = 150 + (self.audio.sinks.len() as u32 * 32);
                 if self.audio.has_input || !self.audio.sources.is_empty() {
@@ -420,10 +461,7 @@ impl OmarchyDaemonApp {
         let mut updates = self.time_bar_updates();
         let active = self.active_panel.as_deref();
         updates.extend([
-            (
-                "weather".to_string(),
-                weather_bar_line(&self.weather, self.is_imperial(), active == Some("weather")),
-            ),
+            ("weather".to_string(), self.weather_line()),
             (
                 "audio".to_string(),
                 self.audio.to_bar_line(active == Some("audio")),
@@ -508,12 +546,11 @@ impl DaemonApp for OmarchyDaemonApp {
                 Vec::new()
             }
             "weather-refresh" => {
-                self.last_weather_refresh = Instant::now();
                 self.trigger_weather_refresh();
                 Vec::new()
             }
             "weather-status" => {
-                notify_weather_status(&self.weather, self.is_imperial());
+                notify_weather_status(&self.weather.primary().report, self.weather.imperial());
                 Vec::new()
             }
             _ => Vec::new(),
@@ -565,30 +602,19 @@ impl DaemonApp for OmarchyDaemonApp {
                     ),
                 ]
             }
-            BackendEvent::Weather(Ok(rep)) => {
-                self.weather = rep;
-                vec![(
-                    "weather".to_string(),
-                    weather_bar_line(
-                        &self.weather,
-                        self.is_imperial(),
-                        self.active_panel.as_deref() == Some("weather"),
-                    ),
-                )]
+            BackendEvent::Weather(id, result) => {
+                let primary_changed = self.weather.finish(id, result);
+                self.fetch_pending_cities();
+                if primary_changed {
+                    vec![("weather".into(), self.weather_line())]
+                } else {
+                    Vec::new()
+                }
             }
-            BackendEvent::Weather(Err(_)) => Vec::new(),
-            BackendEvent::WeatherSearch(q, res) => {
-                if q == self.weather_ui.last_searched_query {
-                    self.weather_ui.searching = false;
-                    match res {
-                        Ok(list) => {
-                            self.weather_ui.suggestions = list;
-                            self.weather_ui.search_error.clear();
-                        }
-                        Err(e) => {
-                            self.weather_ui.search_error = e;
-                        }
-                    }
+            BackendEvent::WeatherBarChanged => vec![("weather".into(), self.weather_line())],
+            BackendEvent::WeatherSearch(query, result) => {
+                if let Some(picker) = &mut self.weather_ui.picker {
+                    picker.finish(&query, result);
                 }
                 Vec::new()
             }
@@ -635,6 +661,12 @@ impl DaemonApp for OmarchyDaemonApp {
 
     fn popup_needs_redraw(&self, event: Option<&Self::Event>) -> bool {
         let active = self.active_panel.as_deref();
+        if matches!(event, Some(BackendEvent::Weather(..) | BackendEvent::WeatherSearch(..) | BackendEvent::WeatherBarChanged)) {
+            return active == Some("weather");
+        }
+        if active == Some("weather") {
+            return false;
+        }
         if matches!(active, Some("date" | "clock")) {
             return event.is_none();
         }
@@ -669,9 +701,7 @@ impl DaemonApp for OmarchyDaemonApp {
             self.last_agy_refresh = Instant::now();
             self.trigger_antigravity_refresh();
         }
-        let weather_secs = self.weather_cfg.refresh_minutes.max(1) * 60;
-        if self.last_weather_refresh.elapsed() >= Duration::from_secs(weather_secs) {
-            self.last_weather_refresh = Instant::now();
+        if self.last_weather_refresh.elapsed() >= self.weather.refresh_interval() {
             self.trigger_weather_refresh();
         }
 
@@ -701,11 +731,7 @@ impl DaemonApp for OmarchyDaemonApp {
         match module {
             "date" => Some(self.clock_bar.date.clone()),
             "clock" => Some(self.clock_bar.clock.clone()),
-            "weather" => Some(weather_bar_line(
-                &self.weather,
-                self.is_imperial(),
-                active == Some("weather"),
-            )),
+            "weather" => Some(self.weather_line()),
             "audio" => Some(self.audio.to_bar_line(active == Some("audio"))),
             "bluetooth" => Some(self.bluetooth.to_bar_line(active == Some("bluetooth"))),
             "network" => Some(self.network.to_bar_line(active == Some("network"))),
@@ -727,7 +753,6 @@ impl DaemonApp for OmarchyDaemonApp {
             return Vec::new();
         }
         self.set_active_panel(None);
-        self.weather_ui.editing_location = false;
         self.calendar_ui.editing_life = false;
         self.network_ui.password_ssid = None;
         self.network_ui.password_input.clear();
@@ -742,7 +767,7 @@ impl App for OmarchyDaemonApp {
         };
 
         let editing_text = self.clock_ui.picker.is_some()
-            || self.weather_ui.editing_location
+            || self.weather_ui.picker.is_some()
             || self.calendar_ui.editing_life
             || self.network_ui.password_ssid.is_some();
 
@@ -752,12 +777,11 @@ impl App for OmarchyDaemonApp {
                 ui.request_repaint();
                 return;
             }
-            if self.bluetooth_ui.cancel_forget() {
+            if self.weather_ui.cancel() || self.bluetooth_ui.cancel_forget() {
                 ui.request_repaint();
                 return;
             }
             if editing_text {
-                self.weather_ui.editing_location = false;
                 self.calendar_ui.editing_life = false;
                 self.network_ui.password_ssid = None;
             } else {
@@ -848,48 +872,18 @@ impl App for OmarchyDaemonApp {
                             }
                         }
                         "weather" => {
-                            let imperial = self.is_imperial();
-                            let auto_loc = self.weather_loc.name.is_empty()
-                                && self.weather_loc.latitude.is_none();
-                            match render_weather_panel(
+                            if let Some(action) = render_weather_panel(
                                 ui,
                                 &theme,
                                 &self.weather,
-                                imperial,
-                                auto_loc,
                                 &mut self.weather_ui,
                             ) {
-                                WeatherUiAction::Refresh => self.trigger_weather_refresh(),
-                                WeatherUiAction::ToggleUnit => {
-                                    self.weather_cfg.unit = if imperial {
-                                        "metric".to_string()
-                                    } else {
-                                        "imperial".to_string()
-                                    };
-                                    save_weather_config(&self.weather_cfg);
+                                self.weather_ui.save_error = false;
+                                if let Err(error) = self.handle_weather_action(action) {
+                                    eprintln!("天气设置保存失败 {error}");
+                                    self.weather_ui.save_error = true;
                                 }
-                                WeatherUiAction::Search(q) => {
-                                    let tx = self.tx.clone();
-                                    thread::spawn(move || {
-                                        let res = search_cities(&q);
-                                        let _ = tx.send(BackendEvent::WeatherSearch(q, res));
-                                    });
-                                }
-                                WeatherUiAction::SelectCity(city) => {
-                                    self.weather_loc = SavedLocation {
-                                        name: city.name,
-                                        latitude: Some(city.latitude),
-                                        longitude: Some(city.longitude),
-                                    };
-                                    save_location(&self.weather_loc);
-                                    self.trigger_weather_refresh();
-                                }
-                                WeatherUiAction::AutoLocate => {
-                                    self.weather_loc = SavedLocation::default();
-                                    save_location(&self.weather_loc);
-                                    self.trigger_weather_refresh();
-                                }
-                                WeatherUiAction::None => {}
+                                ui.request_repaint();
                             }
                         }
                         "date" => {
@@ -1079,4 +1073,20 @@ impl App for OmarchyDaemonApp {
             let _ = self.close_panel();
         }
     }
+}
+
+fn city_search_worker(tx: Sender<BackendEvent>) -> mpsc::Sender<String> {
+    let (sender, receiver) = mpsc::channel::<String>();
+    thread::spawn(move || {
+        while let Ok(mut query) = receiver.recv() {
+            while let Ok(newer) = receiver.recv_timeout(Duration::from_millis(250)) {
+                query = newer;
+            }
+            let results = search_cities(&query);
+            if tx.send(BackendEvent::WeatherSearch(query, results)).is_err() {
+                break;
+            }
+        }
+    });
+    sender
 }

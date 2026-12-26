@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -9,6 +8,10 @@ use waybar_ipc::make_bar_line;
 
 use crate::config::{exec_detached, xdg_config_home, xdg_state_home};
 
+mod cities;
+
+pub use cities::{CityWeather, WeatherBoard, WeatherRequest};
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SavedLocation {
     #[serde(default)]
@@ -17,6 +20,8 @@ pub struct SavedLocation {
     pub latitude: Option<f64>,
     #[serde(default)]
     pub longitude: Option<f64>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub region: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -26,6 +31,8 @@ pub struct WeatherConfig {
     pub unit: String,
     #[serde(default = "default_refresh_minutes")]
     pub refresh_minutes: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cities: Vec<SavedLocation>,
 }
 
 fn default_unit() -> String {
@@ -41,6 +48,7 @@ impl Default for WeatherConfig {
         Self {
             unit: default_unit(),
             refresh_minutes: default_refresh_minutes(),
+            cities: Vec::new(),
         }
     }
 }
@@ -64,6 +72,8 @@ pub struct CitySuggestion {
 #[derive(Debug, Clone)]
 pub struct WeatherReport {
     pub temperature_c: f64,
+    pub today_min_c: f64,
+    pub today_max_c: f64,
     pub feels_like_c: f64,
     pub wind_kmph: f64,
     pub humidity: f64,
@@ -78,6 +88,8 @@ impl Default for WeatherReport {
     fn default() -> Self {
         Self {
             temperature_c: f64::NAN,
+            today_min_c: f64::NAN,
+            today_max_c: f64::NAN,
             feels_like_c: f64::NAN,
             wind_kmph: f64::NAN,
             humidity: f64::NAN,
@@ -96,43 +108,6 @@ pub fn location_file_path() -> PathBuf {
 
 pub fn config_file_path() -> PathBuf {
     xdg_config_home().join("omarchy-waybar/weather.json")
-}
-
-pub fn load_location() -> SavedLocation {
-    fs::read_to_string(location_file_path())
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
-}
-
-pub fn save_location(loc: &SavedLocation) {
-    let path = location_file_path();
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let val = if loc.name.is_empty() && loc.latitude.is_none() {
-        "{}".to_string()
-    } else {
-        serde_json::to_string_pretty(loc).unwrap_or_else(|_| "{}".to_string())
-    };
-    let _ = fs::write(path, val);
-}
-
-pub fn load_weather_config() -> WeatherConfig {
-    fs::read_to_string(config_file_path())
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
-}
-
-pub fn save_weather_config(cfg: &WeatherConfig) {
-    let path = config_file_path();
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    if let Ok(text) = serde_json::to_string_pretty(cfg) {
-        let _ = fs::write(path, text);
-    }
 }
 
 pub fn icon_for_code(code: i32, night: bool) -> &'static str {
@@ -230,7 +205,11 @@ pub fn weekday_zh(date: NaiveDate) -> &'static str {
 fn json_num(v: Option<&Value>) -> f64 {
     match v {
         Some(Value::Number(n)) => n.as_f64().filter(|x| x.is_finite()).unwrap_or(f64::NAN),
-        Some(Value::String(s)) => s.parse::<f64>().ok().filter(|x| x.is_finite()).unwrap_or(f64::NAN),
+        Some(Value::String(s)) => s
+            .parse::<f64>()
+            .ok()
+            .filter(|x| x.is_finite())
+            .unwrap_or(f64::NAN),
         _ => f64::NAN,
     }
 }
@@ -251,6 +230,8 @@ pub fn parse_open_meteo(val: &Value, place: &str) -> Option<WeatherReport> {
         .unwrap_or_else(|| Local::now().date_naive());
 
     let mut days = Vec::new();
+    let mut today_min_c = f64::NAN;
+    let mut today_max_c = f64::NAN;
     if let Some(daily) = val.get("daily").and_then(Value::as_object) {
         let dates = daily.get("time").and_then(Value::as_array);
         let mins = daily.get("temperature_2m_min").and_then(Value::as_array);
@@ -267,6 +248,10 @@ pub fn parse_open_meteo(val: &Value, place: &str) -> Option<WeatherReport> {
                 else {
                     continue;
                 };
+                if d == today {
+                    today_min_c = json_num(mins.and_then(|a| a.get(i)));
+                    today_max_c = json_num(maxs.and_then(|a| a.get(i)));
+                }
                 if d <= today {
                     continue;
                 }
@@ -286,6 +271,8 @@ pub fn parse_open_meteo(val: &Value, place: &str) -> Option<WeatherReport> {
 
     Some(WeatherReport {
         temperature_c: temp,
+        today_min_c,
+        today_max_c,
         feels_like_c: json_num(cur.get("apparent_temperature")),
         wind_kmph: json_num(cur.get("wind_speed_10m")),
         humidity: json_num(cur.get("relative_humidity_2m")),
@@ -316,7 +303,6 @@ pub fn fetch_weather(loc: &SavedLocation) -> Result<WeatherReport, String> {
             return Err(format!("未找到城市：{}", loc.name));
         }
     } else {
-        // Auto-locate via geo.omarchy.org
         let resp: Value = agent
             .get("https://geo.omarchy.org/json")
             .call()
@@ -354,6 +340,10 @@ pub fn fetch_weather(loc: &SavedLocation) -> Result<WeatherReport, String> {
 
 pub fn search_cities(query: &str) -> Result<Vec<CitySuggestion>, String> {
     let q = query.trim();
+    let q = q
+        .strip_suffix('市')
+        .filter(|name| name.chars().count() >= 2)
+        .unwrap_or(q);
     if q.is_empty() {
         return Ok(Vec::new());
     }
@@ -387,19 +377,30 @@ pub fn search_cities(query: &str) -> Result<Vec<CitySuggestion>, String> {
             };
             let lat = json_num(item.get("latitude"));
             let lon = json_num(item.get("longitude"));
-            if !lat.is_finite() || !lon.is_finite() {
+            if name.trim().is_empty()
+                || !(-90.0..=90.0).contains(&lat)
+                || !(-180.0..=180.0).contains(&lon)
+            {
                 continue;
             }
             let mut desc_parts = Vec::new();
-            if let Some(a1) = item.get("admin1").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+            if let Some(a1) = item
+                .get("admin1")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
                 desc_parts.push(a1);
             }
-            if let Some(c) = item.get("country").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+            if let Some(c) = item
+                .get("country")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
                 desc_parts.push(c);
             }
             list.push(CitySuggestion {
                 name: name.to_string(),
-                description: desc_parts.join(", "),
+                description: desc_parts.join(" · "),
                 latitude: lat,
                 longitude: lon,
             });
