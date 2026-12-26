@@ -4,9 +4,10 @@
 .modules-left { margin-left: 11px; }
 .modules-right { margin-right: 11px; }
 #workspaces button { padding: 0 8px; min-width: 12px; }
-#cpu, #battery, #pulseaudio, #custom-audio, #custom-omarchy, #custom-update { min-width: 16px; margin: 0 10px; }
+#cpu, #battery, #pulseaudio, #custom-update { min-width: 16px; margin: 0 10px; }
+#custom-audio, #custom-omarchy, #custom-network { min-width: 16px; }
 #tray { margin-right: 21px; }
-#network, #custom-network { min-width: 16px; margin-right: 17px; }
+#network { min-width: 16px; margin-right: 17px; }
 #custom-expand-icon { margin-right: 24px; }
 #clock { margin-left: 12px; padding: 0 10px; }
 #datetime { padding: 0 10px; }
@@ -24,33 +25,17 @@ window#waybar * { background-color: transparent; background-image: none; box-sha
 #custom-network,
 #custom-audio {
   color: #a9b1d6;
-  transition: color 120ms ease, background-color 120ms ease;
 }
 
-#custom-date:hover, #custom-clock:hover,
-#custom-bluetooth:hover,
-#custom-network:hover,
-#custom-audio:hover {
-  color: #c0caf5;
-}
-
-#custom-date.active, #custom-clock.active,
-#custom-bluetooth.active,
-#custom-network.active,
-#custom-audio.active {
-  color: #7aa2f7;
-}
-
-#custom-network.urgent {
+#custom-network.urgent:not(.active) {
   color: #f7768e;
 }
 
-#custom-audio.muted {
+#custom-audio.muted:not(.active) {
   opacity: 0.55;
 }
 
-#custom-power { min-width: 20px; margin: 0 10px; color: #7aa2f7; }
-#custom-power:hover { color: #f7768e; }
+#custom-power { min-width: 20px; color: #a9b1d6; }
 
 /* Shared real-time hardware graphs. */
 #custom-hw-cpu, #custom-hw-gpu, #custom-hw-memory, #custom-hw-disk { margin: 0 8px; padding: 0; font-size: 14px; }
@@ -65,6 +50,3 @@ window#waybar * { background-color: transparent; background-image: none; box-sha
 /* Focused application icon only; no long window title. */
 #window { margin: 0 10px; padding: 0; }
 #window image { margin: 0; padding: 0; }
-
-/* One shared ring: soft blue upper 5-hour window, teal lower 7-day window. */
-#image.codex, #image.antigravity-gemini { margin: 0; padding: 0; min-width: 0; min-height: 0; }

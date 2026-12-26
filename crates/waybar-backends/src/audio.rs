@@ -16,6 +16,11 @@ pub struct AudioDevice {
 pub struct AudioStream {
     pub id: u32,
     pub name: String,
+    pub media_name: String,
+    pub role: String,
+    pub binary: String,
+    pub pid: Option<u32>,
+    pub corked: bool,
     pub volume: f32,
     pub muted: bool,
 }
@@ -105,6 +110,32 @@ fn parse_volume(val: &Value) -> f32 {
     }
 }
 
+fn audio_stream(input: &Value) -> Option<AudioStream> {
+    let id = u32::try_from(input["index"].as_u64()?).ok()?;
+    let props = &input["properties"];
+    let property = |name: &str| props[name].as_str().unwrap_or_default();
+    let name = ["application.name", "media.name"]
+        .into_iter()
+        .map(property)
+        .find(|text| !text.is_empty())
+        .unwrap_or("音频流");
+    let pid = match &props["application.process.id"] {
+        Value::String(value) => value.parse().ok(),
+        value => value.as_u64().and_then(|v| u32::try_from(v).ok()),
+    };
+    Some(AudioStream {
+        id,
+        name: name.to_owned(),
+        media_name: property("media.name").to_owned(),
+        role: property("media.role").to_owned(),
+        binary: property("application.process.binary").to_owned(),
+        pid,
+        corked: input["corked"].as_bool().unwrap_or(false),
+        volume: parse_volume(input),
+        muted: input["mute"].as_bool().unwrap_or(false),
+    })
+}
+
 pub fn query_audio_snapshot() -> AudioSnapshot {
     let mut snap = AudioSnapshot::default();
     let default_sink = run_pactl(&["get-default-sink"])
@@ -192,29 +223,10 @@ pub fn query_audio_snapshot() -> AudioSnapshot {
         }
     }
 
-    if let Some(json_str) = run_pactl(&["-f", "json", "list", "sink-inputs"]) {
-        if let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&json_str) {
-            for item in arr {
-                let Some(id) = item.get("index").and_then(Value::as_u64) else {
-                    continue;
-                };
-                let props = item.get("properties");
-                let app_name = props
-                    .and_then(|p| p.get("application.name"))
-                    .and_then(Value::as_str)
-                    .or_else(|| props.and_then(|p| p.get("media.name")).and_then(Value::as_str))
-                    .unwrap_or("Audio Stream")
-                    .to_string();
-                let vol = parse_volume(&item);
-                let muted = item.get("mute").and_then(Value::as_bool).unwrap_or(false);
-                snap.streams.push(AudioStream {
-                    id: id as u32,
-                    name: app_name,
-                    volume: vol,
-                    muted,
-                });
-            }
-        }
+    if let Some(json) = run_pactl(&["-f", "json", "list", "sink-inputs"])
+        && let Ok(inputs) = serde_json::from_str::<Vec<Value>>(&json)
+    {
+        snap.streams = inputs.iter().filter_map(audio_stream).collect();
     }
 
     snap
@@ -261,6 +273,6 @@ pub fn set_stream_volume(id: u32, volume: f32) {
     let _ = run_pactl(&["set-sink-input-volume", &id.to_string(), &format!("{pct}%")]);
 }
 
-pub fn toggle_stream_mute(id: u32) {
-    let _ = run_pactl(&["set-sink-input-mute", &id.to_string(), "toggle"]);
+pub fn toggle_stream_mute(id: u32) -> bool {
+    run_pactl(&["set-sink-input-mute", &id.to_string(), "toggle"]).is_some()
 }

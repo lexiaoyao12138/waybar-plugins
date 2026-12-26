@@ -20,6 +20,9 @@ use waybar_backends::clock::{
 use waybar_backends::config::{
     AppConfig, ClockSettings, copy_to_clipboard, exec_detached, load_config, save_config,
 };
+use waybar_backends::media::{
+    self, MediaAction, MediaLinks, MediaMonitor, Player, Source, Target, Transport,
+};
 use waybar_backends::network::{
     NetworkSnapshot, connect_wifi, disconnect_wifi, forget_network, query_network_snapshot,
     read_interface_bytes, rescan_wifi, toggle_wifi,
@@ -32,6 +35,7 @@ use waybar_backends::weather::{
     search_cities, weather_bar_line,
 };
 use waybar_backends::world_clock::{Zone, selected_zones};
+use waybar_ipc::{BAR_BUTTONS, make_bar_line};
 use waybar_ui::{DaemonApp, OmarchyTheme, PopupAlign, PopupGeometry};
 
 use crate::panels::audio::{AudioUiAction, render_audio_panel};
@@ -40,6 +44,7 @@ use crate::panels::bluetooth::{
 };
 use crate::panels::calendar::{CalendarUiAction, CalendarUiState, render_calendar_panel};
 use crate::panels::clock::{ClockAction, ClockUiState, clock_panel_height, render_clock_panel};
+use crate::panels::media::{MediaUiState, media_panel_height, render_media_panel};
 use crate::panels::network::{NetworkUiAction, NetworkUiState, render_network_panel};
 use crate::panels::quota::{QuotaUiAction, quota_panel_height, render_quota_panel};
 use crate::panels::weather::{
@@ -52,6 +57,8 @@ pub enum BackendEvent {
     Weather(u64, Result<WeatherReport, String>),
     WeatherBarChanged,
     WeatherSearch(String, Result<Vec<CitySuggestion>, String>),
+    Media(Vec<Player>),
+    MediaDone(Target, bool),
     Audio(AudioSnapshot),
     Bluetooth(BluetoothSnapshot),
     BluetoothDone(BluetoothAction, bool),
@@ -63,6 +70,7 @@ pub struct OmarchyDaemonApp {
     theme: OmarchyTheme,
     config: AppConfig,
     active_panel: Option<String>,
+    pressed_button: Option<String>,
     tx: Sender<BackendEvent>,
 
     // Plugin states
@@ -83,6 +91,10 @@ pub struct OmarchyDaemonApp {
     weather_ui: WeatherUiState,
     last_weather_refresh: Instant,
 
+    players: Vec<Player>,
+    media_links: MediaLinks,
+    media_ui: MediaUiState,
+    media_monitor: MediaMonitor,
     audio: AudioSnapshot,
     bluetooth: BluetoothSnapshot,
     bluetooth_ui: BluetoothUiState,
@@ -100,6 +112,9 @@ impl OmarchyDaemonApp {
         let weather = WeatherBoard::open(weather::location_file_path(), weather::config_file_path());
         let weather_search = city_search_worker(tx.clone());
         let now = Instant::now();
+        let media_tx = tx.clone();
+        let media_monitor =
+            MediaMonitor::start(move |players| media_tx.send(BackendEvent::Media(players)).is_ok());
         let bt_tx = tx.clone();
         let bluetooth_monitor = BluetoothMonitor::start(move |snapshot| {
             bt_tx.send(BackendEvent::Bluetooth(snapshot)).is_ok()
@@ -109,6 +124,7 @@ impl OmarchyDaemonApp {
             theme,
             config,
             active_panel: None,
+            pressed_button: None,
             tx,
             clock_bar,
             calendar_ui: CalendarUiState::default(),
@@ -124,6 +140,10 @@ impl OmarchyDaemonApp {
             weather_search,
             weather_ui: WeatherUiState::default(),
             last_weather_refresh: now,
+            players: Vec::new(),
+            media_links: MediaLinks::default(),
+            media_ui: MediaUiState::default(),
+            media_monitor,
             audio: AudioSnapshot::default(),
             bluetooth: BluetoothSnapshot::default(),
             bluetooth_ui: BluetoothUiState::default(),
@@ -149,6 +169,7 @@ impl OmarchyDaemonApp {
         thread::spawn(move || loop {
             if let Ok(mut child) = Command::new("pactl")
                 .arg("subscribe")
+                .env("LC_ALL", "C")
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
@@ -264,6 +285,33 @@ impl OmarchyDaemonApp {
         Ok(())
     }
 
+    fn media_sources(&self) -> Vec<Source<'_>> {
+        self.media_links.sources(&self.players, &self.audio.streams)
+    }
+
+    fn media_line(&self) -> String {
+        media::media_bar_line(
+            &self.media_sources(),
+            self.active_panel.as_deref() == Some("media"),
+        )
+    }
+
+    fn refresh_media(&self) {
+        self.media_monitor.refresh();
+        self.trigger_audio_refresh();
+    }
+
+    fn handle_media_action(&mut self, action: MediaAction) {
+        let target = action.target();
+        if !self.media_ui.start(target.clone()) {
+            return;
+        }
+        let tx = self.tx.clone();
+        thread::spawn(move || {
+            let _ = tx.send(BackendEvent::MediaDone(target, action.run()));
+        });
+    }
+
     fn trigger_audio_refresh(&self) {
         let tx = self.tx.clone();
         thread::spawn(move || {
@@ -323,18 +371,29 @@ impl OmarchyDaemonApp {
         }
     }
 
-    fn set_active_panel(&mut self, panel: Option<&str>) {
-        if self.active_panel.as_deref() != panel {
-            self.clock_ui = ClockUiState::default();
-            self.weather_ui = WeatherUiState::default();
-            self.calendar_ui.editing_life = false;
+    fn set_active_panel(&mut self, panel: Option<&str>) -> Vec<(String, String)> {
+        if self.active_panel.as_deref() == panel {
+            return Vec::new();
         }
+        self.clock_ui = ClockUiState::default();
+        self.weather_ui = WeatherUiState::default();
+        self.media_ui = MediaUiState::default();
+        self.calendar_ui.editing_life = false;
         let bluetooth_open = panel == Some("bluetooth");
         if bluetooth_open != (self.active_panel.as_deref() == Some("bluetooth")) {
             self.bluetooth_ui.reset();
             self.bluetooth_monitor.set_scanning(bluetooth_open);
         }
-        self.active_panel = panel.map(str::to_owned);
+        let previous = std::mem::replace(&mut self.active_panel, panel.map(str::to_owned));
+        let mut updates = self.time_bar_updates();
+        for name in [previous.as_deref(), panel].into_iter().flatten() {
+            if !matches!(name, "date" | "clock")
+                && let Some(line) = self.current_bar_line(name)
+            {
+                updates.push((name.to_owned(), line));
+            }
+        }
+        updates
     }
 
     fn geometry_for(&self, panel: &str) -> PopupGeometry {
@@ -355,6 +414,11 @@ impl OmarchyDaemonApp {
             "weather" => PopupGeometry {
                 card_width: 472,
                 card_height: weather_panel_height(&self.weather, &self.weather_ui),
+                align: PopupAlign::Center,
+            },
+            "media" => PopupGeometry {
+                card_width: 510,
+                card_height: media_panel_height(&self.media_sources()),
                 align: PopupAlign::Center,
             },
             "audio" => {
@@ -412,7 +476,7 @@ impl OmarchyDaemonApp {
         if toggle && self.active_panel.as_deref() == Some(name) {
             return self.close_panel();
         }
-        self.set_active_panel(Some(name));
+        let updates = self.set_active_panel(Some(name));
         match name {
             "date" => {
                 let today = Local::now().date_naive();
@@ -420,15 +484,23 @@ impl OmarchyDaemonApp {
                 self.calendar_ui.view_month = today.month();
                 self.calendar_ui.editing_life = false;
             }
-            "audio" => self.trigger_audio_refresh(),
+            "media" | "audio" => self.refresh_media(),
             "network" => self.trigger_network_refresh(true),
             _ => {}
         }
-        self.all_active_bar_updates()
+        updates
     }
 
     fn switch_panel(&mut self, dir: i32) {
-        const ORDER: &[&str] = &["date", "clock", "weather", "bluetooth", "network", "audio"];
+        const ORDER: &[&str] = &[
+            "date",
+            "clock",
+            "weather",
+            "media",
+            "bluetooth",
+            "network",
+            "audio",
+        ];
         let next = match self
             .active_panel
             .as_deref()
@@ -457,25 +529,14 @@ impl OmarchyDaemonApp {
         updates
     }
 
-    fn all_active_bar_updates(&mut self) -> Vec<(String, String)> {
-        let mut updates = self.time_bar_updates();
-        let active = self.active_panel.as_deref();
-        updates.extend([
-            ("weather".to_string(), self.weather_line()),
-            (
-                "audio".to_string(),
-                self.audio.to_bar_line(active == Some("audio")),
-            ),
-            (
-                "bluetooth".to_string(),
-                self.bluetooth.to_bar_line(active == Some("bluetooth")),
-            ),
-            (
-                "network".to_string(),
-                self.network.to_bar_line(active == Some("network")),
-            ),
-        ]);
-        updates
+    fn bar_updates(&self, names: &[&str]) -> Vec<(String, String)> {
+        names
+            .iter()
+            .filter_map(|name| {
+                self.current_bar_line(name)
+                    .map(|line| ((*name).to_owned(), line))
+            })
+            .collect()
     }
 }
 
@@ -484,9 +545,28 @@ impl DaemonApp for OmarchyDaemonApp {
 
     fn handle_command(&mut self, action: &str, arg: &str) -> Vec<(String, String)> {
         match action {
+            "press" | "release" if BAR_BUTTONS.contains(&arg) => {
+                if action == "press" {
+                    self.pressed_button = Some(arg.to_owned());
+                } else if self.pressed_button.as_deref() == Some(arg) {
+                    self.pressed_button = None;
+                }
+                self.bar_updates(BAR_BUTTONS)
+            }
             "quota-toggle" | "toggle" => self.open_or_toggle_panel(arg, true),
             "open" => self.open_or_toggle_panel(arg, false),
             "close" => self.close_panel(),
+            "media-previous" | "media-next" => {
+                let transport = if action == "media-previous" {
+                    Transport::Previous
+                } else {
+                    Transport::Next
+                };
+                if let Some(command) = media::media_bar_action(&self.players, transport) {
+                    self.handle_media_action(command);
+                }
+                Vec::new()
+            }
             "date-cycle-format" => {
                 self.save_clock_change(cycle_date_format);
                 self.time_bar_updates()
@@ -561,12 +641,12 @@ impl DaemonApp for OmarchyDaemonApp {
         match event {
             BackendEvent::Codex(Ok(snap)) => {
                 self.codex = snap;
-                vec![("codex".to_string(), self.codex.to_bar_line())]
+                self.bar_updates(&["codex"])
             }
             BackendEvent::Codex(Err(err)) => {
                 self.codex.stale = true;
                 self.codex.panel_details = format!("刷新失败：{err}");
-                vec![("codex".to_string(), self.codex.to_bar_line())]
+                self.bar_updates(&["codex"])
             }
             BackendEvent::Antigravity(Ok(mut map)) => {
                 if let Some(g) = map.remove("gemini") {
@@ -575,32 +655,14 @@ impl DaemonApp for OmarchyDaemonApp {
                 if let Some(c) = map.remove("claude") {
                     self.antigravity_claude = c;
                 }
-                vec![
-                    (
-                        "antigravity-gemini".to_string(),
-                        self.antigravity_gemini.to_bar_line(),
-                    ),
-                    (
-                        "antigravity-claude".to_string(),
-                        self.antigravity_claude.to_bar_line(),
-                    ),
-                ]
+                self.bar_updates(&["antigravity-gemini", "antigravity-claude"])
             }
             BackendEvent::Antigravity(Err(err)) => {
                 self.antigravity_gemini.stale = true;
                 self.antigravity_gemini.panel_details = format!("刷新失败：{err}");
                 self.antigravity_claude.stale = true;
                 self.antigravity_claude.panel_details = format!("刷新失败：{err}");
-                vec![
-                    (
-                        "antigravity-gemini".to_string(),
-                        self.antigravity_gemini.to_bar_line(),
-                    ),
-                    (
-                        "antigravity-claude".to_string(),
-                        self.antigravity_claude.to_bar_line(),
-                    ),
-                ]
+                self.bar_updates(&["antigravity-gemini", "antigravity-claude"])
             }
             BackendEvent::Weather(id, result) => {
                 let primary_changed = self.weather.finish(id, result);
@@ -618,13 +680,38 @@ impl DaemonApp for OmarchyDaemonApp {
                 }
                 Vec::new()
             }
+            BackendEvent::Media(players) => {
+                let previous = self.media_line();
+                self.players = players;
+                self.media_links.update(&self.players, &self.audio.streams);
+                let line = self.media_line();
+                if line == previous {
+                    return Vec::new();
+                }
+                vec![("media".into(), line)]
+            }
+            BackendEvent::MediaDone(target, success) => {
+                self.media_ui.finish(&target, success);
+                match target {
+                    Target::Player(_) => self.media_monitor.refresh(),
+                    Target::Stream(_) => self.trigger_audio_refresh(),
+                }
+                Vec::new()
+            }
             BackendEvent::Audio(snap) => {
+                let previous = self.media_line();
                 self.audio = snap;
-                vec![(
+                self.media_links.update(&self.players, &self.audio.streams);
+                let mut updates = vec![(
                     "audio".to_string(),
                     self.audio
                         .to_bar_line(self.active_panel.as_deref() == Some("audio")),
-                )]
+                )];
+                let line = self.media_line();
+                if line != previous {
+                    updates.push(("media".into(), line));
+                }
+                updates
             }
             BackendEvent::Bluetooth(snap) => {
                 let changed = self.bluetooth.power != snap.power
@@ -661,6 +748,17 @@ impl DaemonApp for OmarchyDaemonApp {
 
     fn popup_needs_redraw(&self, event: Option<&Self::Event>) -> bool {
         let active = self.active_panel.as_deref();
+        if matches!(
+            event,
+            Some(BackendEvent::Media(_) | BackendEvent::MediaDone(..))
+        ) {
+            return matches!(active, Some("media" | "audio"));
+        }
+        if active == Some("media") {
+            return matches!(event, Some(BackendEvent::Audio(_)))
+                || (event.is_none()
+                    && self.players.iter().any(|p| p.playing && p.length.is_some()));
+        }
         if matches!(event, Some(BackendEvent::Weather(..) | BackendEvent::WeatherSearch(..) | BackendEvent::WeatherBarChanged)) {
             return active == Some("weather");
         }
@@ -729,15 +827,28 @@ impl DaemonApp for OmarchyDaemonApp {
     fn current_bar_line(&self, module: &str) -> Option<String> {
         let active = self.active_panel.as_deref();
         match module {
+            name if BAR_BUTTONS.contains(&name) => {
+                let classes = if self.pressed_button.as_deref() == Some(name) {
+                    &["active"][..]
+                } else {
+                    &[]
+                };
+                Some(make_bar_line("", "", classes, None))
+            }
             "date" => Some(self.clock_bar.date.clone()),
             "clock" => Some(self.clock_bar.clock.clone()),
             "weather" => Some(self.weather_line()),
+            "media" => Some(self.media_line()),
             "audio" => Some(self.audio.to_bar_line(active == Some("audio"))),
             "bluetooth" => Some(self.bluetooth.to_bar_line(active == Some("bluetooth"))),
             "network" => Some(self.network.to_bar_line(active == Some("network"))),
-            "codex" => Some(self.codex.to_bar_line()),
-            "antigravity-gemini" => Some(self.antigravity_gemini.to_bar_line()),
-            "antigravity-claude" => Some(self.antigravity_claude.to_bar_line()),
+            "codex" => Some(self.codex.to_bar_line(active == Some(module))),
+            "antigravity-gemini" => {
+                Some(self.antigravity_gemini.to_bar_line(active == Some(module)))
+            }
+            "antigravity-claude" => {
+                Some(self.antigravity_claude.to_bar_line(active == Some(module)))
+            }
             _ => None,
         }
     }
@@ -752,11 +863,10 @@ impl DaemonApp for OmarchyDaemonApp {
         if self.active_panel.is_none() {
             return Vec::new();
         }
-        self.set_active_panel(None);
         self.calendar_ui.editing_life = false;
         self.network_ui.password_ssid = None;
         self.network_ui.password_input.clear();
-        self.all_active_bar_updates()
+        self.set_active_panel(None)
     }
 }
 
@@ -923,7 +1033,14 @@ impl App for OmarchyDaemonApp {
                                 ui.request_repaint();
                             }
                         }
-                        "audio" => match render_audio_panel(ui, &theme, &mut self.audio) {
+                        "media" => {
+                            let items = self.media_links.sources(&self.players, &self.audio.streams);
+                            if let Some(action) = render_media_panel(ui, &theme, &items, &mut self.media_ui) {
+                                self.handle_media_action(action);
+                                ui.request_repaint();
+                            }
+                        }
+                        "audio" => match render_audio_panel(ui, &theme, &mut self.audio, &self.players) {
                             AudioUiAction::ToggleAllMuted => {
                                 let audible = self.audio.any_audible();
                                 let tx = self.tx.clone();

@@ -1,5 +1,6 @@
 use cpui::{Sizing, Style, Ui};
 use waybar_backends::audio::AudioSnapshot;
+use waybar_backends::media::{Player, stream_titles};
 use waybar_ui::theme::{OmarchyTheme, with_alpha};
 use waybar_ui::widgets::{panel_section_header, panel_separator, panel_slider, panel_toggle};
 
@@ -33,6 +34,7 @@ pub fn render_audio_panel(
     ui: &mut Ui<'_>,
     theme: &OmarchyTheme,
     snap: &mut AudioSnapshot,
+    players: &[Player],
 ) -> AudioUiAction {
     let mut action = AudioUiAction::None;
     let fg = theme.foreground;
@@ -40,15 +42,16 @@ pub fn render_audio_panel(
 
     ui.scroll().w_fill().h_fill().children(|ui| {
         ui.column().w_fill().gap(14.0).children(|ui| {
-            // Hero: 26px icon + Title ("音频") + subtitle + ToggleSwitch on right
-            ui.row().w_fill().gap(14.0).items_center().children(|ui| {
-                ui.text(snap.output_icon())
-                    .text_size(26.0)
-                    .text_color(if snap.output_muted {
-                        with_alpha(fg, 0.5)
-                    } else {
-                        fg
-                    });
+            ui.row().w_fill().gap(12.0).items_center().children(|ui| {
+                ui.row().w(30.0).items_center().children(|ui| {
+                    ui.text(snap.output_icon())
+                        .text_size(26.0)
+                        .text_color(if snap.output_muted {
+                            with_alpha(fg, 0.5)
+                        } else {
+                            fg
+                        });
+                });
                 ui.column().gap(2.0).children(|ui| {
                     ui.text("音频").text_size(15.0).font_bold().text_color(fg);
                     ui.text(volume_status_label(snap.output_volume, snap.output_muted))
@@ -199,11 +202,32 @@ pub fn render_audio_panel(
                 panel_separator(ui, theme);
                 ui.column().w_fill().gap(10.0).children(|ui| {
                     panel_section_header(ui, theme, "应用");
-                    for st in &mut snap.streams {
+                    let titles = stream_titles(players, &snap.streams);
+                    for (st, title) in snap.streams.iter_mut().zip(titles) {
                         ui.column().w_fill().gap(4.0).children(|ui| {
                             ui.row().w_fill().items_center().children(|ui| {
-                                ui.text(&st.name).text_size(12.0).truncate().text_color(fg);
-                                ui.spacer();
+                                ui.row()
+                                    .w_fill()
+                                    .pr(6.0)
+                                    .items_center()
+                                    .gap(6.0)
+                                    .children(|ui| {
+                                        ui.text(&st.name)
+                                            .text_size(12.0)
+                                            .font_medium()
+                                            .truncate()
+                                            .text_color(fg);
+                                        if !title.is_empty() {
+                                            ui.text("·").text_size(12.0).text_color(muted_14);
+                                            super::media_title(
+                                                ui,
+                                                &title,
+                                                12.0,
+                                                cpui::FontWeight::NORMAL,
+                                                theme.fg_darker(1.12),
+                                            );
+                                        }
+                                    });
                                 let (_, pct_resp) = ui
                                     .container(Style::row().px(4.0))
                                     .hover(|s| s.bg(theme.hover_fill()))

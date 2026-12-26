@@ -21,6 +21,13 @@ install -D -m 0644 "$ROOT_DIR/crates/waybar-backends/third_party/omarchy/LICENSE
 
 echo "[3/5] Installing systemd user service..."
 install -m 0644 "$ROOT_DIR/systemd/omarchy-waybar.service" "$SYSTEMD_DIR/omarchy-waybar.service"
+if command -v cachy-update >/dev/null; then
+    "$ROOT_DIR/waybar/install-tray-icons.sh" "$SHARE_DIR"
+    install -d "$SYSTEMD_DIR/omarchy-waybar-niri.service.d"
+    printf '[Service]\nEnvironment="XDG_DATA_DIRS=%%h/.local/share/omarchy-waybar:%s"\n' \
+        "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" \
+        > "$SYSTEMD_DIR/omarchy-waybar-niri.service.d/50-tray-icons.conf"
+fi
 systemctl --user daemon-reload
 systemctl --user enable --now omarchy-waybar.service
 systemctl --user restart omarchy-waybar.service

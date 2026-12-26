@@ -9,9 +9,12 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+pub const BAR_BUTTONS: &[&str] = &["launcher", "power"];
+
 pub const VALID_MODULES: &[&str] = &[
     "date",
     "clock",
+    "media",
     "audio",
     "bluetooth",
     "network",
@@ -73,7 +76,11 @@ fn spawn_fallback_daemon() {
 }
 
 pub fn run_watch(module: &str) -> i32 {
-    if !VALID_MODULES.contains(&module) {
+    run_watch_with(module, |line| Some(line.to_owned()))
+}
+
+pub fn run_watch_with(module: &str, mut format: impl FnMut(&str) -> Option<String>) -> i32 {
+    if !VALID_MODULES.contains(&module) && !BAR_BUTTONS.contains(&module) {
         eprintln!("Unknown module: {module}");
         return 2;
     }
@@ -104,11 +111,13 @@ pub fn run_watch(module: &str) -> i32 {
                         Ok(0) | Err(_) => break,
                         Ok(_) => {
                             let trimmed = line.trim();
-                            if !trimmed.is_empty() {
+                            if !trimmed.is_empty()
+                                && let Some(output) = format(trimmed)
+                            {
                                 let mut out = stdout.lock();
-                                let _ = out.write_all(trimmed.as_bytes());
-                                let _ = out.write_all(b"\n");
-                                let _ = out.flush();
+                                if writeln!(out, "{output}").and_then(|_| out.flush()).is_err() {
+                                    return 0;
+                                }
                             }
                         }
                     }

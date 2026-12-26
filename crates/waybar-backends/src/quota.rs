@@ -55,8 +55,11 @@ impl QuotaSnapshot {
         }
     }
 
-    pub fn to_bar_line(&self) -> String {
+    pub fn to_bar_line(&self, active: bool) -> String {
         let mut classes = self.classes.clone();
+        if active {
+            classes.push("active".to_owned());
+        }
         if self.stale && !classes.iter().any(|c| c == "stale") {
             classes.push("stale".to_string());
         }
@@ -126,8 +129,14 @@ fn html_escape(s: &str) -> String {
 }
 
 /// Generates the 24x24 Waybar ring gauge SVG matching `src/quota_gauge.cpp`.
-pub fn gauge_svg(remaining: f64, stale: bool, glyph: &str) -> String {
-    let opacity = if stale { " opacity='0.45'" } else { "" };
+pub fn gauge_svg(remaining: f64, stale: bool, glyph: &str, active: bool) -> String {
+    let ink = if active { "#a6c8ff" } else { "#d8dce5" };
+    let arc = if active { ink } else { "#a5b4df" };
+    let opacity = if stale && !active {
+        " opacity='0.45'"
+    } else {
+        ""
+    };
     let available = remaining.is_finite() && remaining >= 0.0;
     let track_dash = if available {
         ""
@@ -150,11 +159,11 @@ pub fn gauge_svg(remaining: f64, stale: bool, glyph: &str) -> String {
             String::new()
         };
         svg.push_str(&format!(
-            "<circle cx='12' cy='12' r='10.1' stroke='#a5b4df' transform='rotate(-90 12 12)'{dash}/>"
+            "<circle cx='12' cy='12' r='10.1' stroke='{arc}' transform='rotate(-90 12 12)'{dash}/>"
         ));
     }
     svg.push_str(&format!(
-        "<text x='12' y='12' text-anchor='middle' dominant-baseline='central' font-family='JetBrainsMono Nerd Font Propo' font-size='10.5' font-weight='normal' fill='#d8dce5' stroke='none'>{}</text></g></svg>",
+        "<text x='12' y='12' text-anchor='middle' dominant-baseline='central' font-family='JetBrainsMono Nerd Font Propo' font-size='10.5' font-weight='normal' fill='{ink}' stroke='none'>{}</text></g></svg>",
         html_escape(glyph)
     ));
     svg
@@ -166,6 +175,62 @@ fn gauge_remaining(module: &str, quota: &Value) -> f64 {
         return quota["weeklyRemaining"].as_f64().unwrap_or(-1.0);
     }
     five_hour
+}
+
+fn has_class(quota: &Value, name: &str) -> bool {
+    quota["class"]
+        .as_array()
+        .is_some_and(|classes| classes.iter().any(|class| class == name))
+}
+
+fn render_gauge(module: &str, glyph: &str, quota: &Value) -> String {
+    gauge_svg(
+        gauge_remaining(module, quota),
+        has_class(quota, "stale"),
+        glyph,
+        has_class(quota, "active"),
+    )
+}
+
+fn write_gauge(name: &str, svg: &str) -> std::io::Result<PathBuf> {
+    let cache_dir = xdg_cache_home().join("omarchy-waybar");
+    let path = cache_dir.join(format!("{name}.svg"));
+    if fs::read_to_string(&path).is_ok_and(|existing| existing == svg) {
+        return Ok(path);
+    }
+    fs::create_dir_all(&cache_dir)?;
+    let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
+    fs::write(&tmp, svg)?;
+    fs::rename(tmp, &path)?;
+    Ok(path)
+}
+
+pub fn run_gauge_watch(module: &str) -> i32 {
+    let glyph = match module {
+        "codex" => "\u{ec81}",
+        "antigravity-gemini" | "antigravity-claude" => "\u{f1a0}",
+        _ => return 2,
+    };
+    let mut previous = String::new();
+    let mut slot = 0;
+    waybar_ipc::run_watch_with(module, |line| {
+        let quota = serde_json::from_str(line).ok()?;
+        let svg = render_gauge(module, glyph, &quota);
+        if svg == previous {
+            return None;
+        }
+        // Waybar skips embedded images when the label, including its path, is unchanged.
+        let name = format!("{module}-gauge-{slot}");
+        let text = match write_gauge(&name, &svg) {
+            Ok(path) => {
+                previous = svg;
+                slot ^= 1;
+                format!(r"\0icon\1f{}\n", path.display())
+            }
+            Err(_) => glyph.to_owned(),
+        };
+        Some(json!({"text": text, "class": quota["class"]}).to_string())
+    })
 }
 
 /// CLI `codex-image` / `antigravity-image` fast path (no GUI, pure Rust).
@@ -186,24 +251,10 @@ pub fn run_image_mode(module: &str, glyph: &str, title: &str) -> i32 {
         }
     }
 
-    let stale = quota
-        .get("class")
-        .and_then(Value::as_array)
-        .is_some_and(|arr| arr.iter().any(|c| c.as_str() == Some("stale")));
-    let svg = gauge_svg(gauge_remaining(module, &quota), stale, glyph);
-
-    let cache_dir = xdg_cache_home().join("omarchy-waybar");
-    if fs::create_dir_all(&cache_dir).is_err() {
+    let svg = render_gauge(module, glyph, &quota);
+    let Ok(path) = write_gauge(&format!("{module}-gauge"), &svg) else {
         return 1;
-    }
-    let path = cache_dir.join(format!("{module}-gauge.svg"));
-    let unchanged = fs::read_to_string(&path).is_ok_and(|existing| existing == svg);
-    if !unchanged {
-        let tmp = cache_dir.join(format!("{module}-gauge.svg.tmp"));
-        if fs::write(&tmp, &svg).is_err() || fs::rename(&tmp, &path).is_err() {
-            return 1;
-        }
-    }
+    };
 
     let tip_body = quota
         .get("tooltip")
@@ -710,11 +761,11 @@ mod tests {
 
     #[test]
     fn gauge_svg_handles_available_and_missing() {
-        let ok = gauge_svg(50.0, false, "\u{ec81}");
+        let ok = gauge_svg(50.0, false, "\u{ec81}", false);
         assert!(ok.contains("stroke='#a5b4df'"));
         assert!(!ok.contains("opacity='0.45'"));
 
-        let missing = gauge_svg(-1.0, true, "\u{f1a0}");
+        let missing = gauge_svg(-1.0, true, "\u{f1a0}", false);
         assert!(missing.contains("opacity='0.45'"));
         assert!(missing.contains("stroke-dasharray='0.5 3'"));
         assert!(!missing.contains("stroke='#a5b4df'"));

@@ -36,7 +36,7 @@ use smithay_client_toolkit::shell::wlr_layer::{
 };
 use smithay_client_toolkit::shm::slot::SlotPool;
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
-use waybar_ipc::{IpcRequest, VALID_MODULES, socket_path};
+use waybar_ipc::{IpcRequest, socket_path};
 use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface};
 use wayland_client::{Connection, QueueHandle, delegate_noop};
@@ -78,6 +78,7 @@ struct ActivePopup {
     card: LayerSurface,
     card_pool: Option<SlotPool>,
     card_configured: bool,
+    frame_pending: bool,
     surface_width: u32,
     surface_height: u32,
     scale: f32,
@@ -148,9 +149,48 @@ impl<A: DaemonApp> DaemonHost<A> {
         }
     }
 
+    fn place_card(
+        theme: &OmarchyTheme,
+        compositor: &CompositorState,
+        card: &LayerSurface,
+        geom: PopupGeometry,
+    ) -> (u32, u32) {
+        let shadow_ext = theme.popup_shadow_extent() as u32;
+        let shadow_top = theme.popup_shadow_top().max(0) as u32;
+        let shadow_bottom = theme.popup_shadow_bottom().max(0) as u32;
+        let gaps_out = theme.gaps_out.round().max(0.0) as u32;
+
+        let (pad_left, pad_right) = match geom.align {
+            PopupAlign::Center => (shadow_ext, shadow_ext),
+            PopupAlign::Right => (shadow_ext, gaps_out),
+        };
+        let surface_w = geom.card_width + pad_left + pad_right;
+        let surface_h = geom.card_height + shadow_top + shadow_bottom;
+
+        // 顶部阴影覆盖状态栏，鼠标事件应由下方的模块接收。
+        if let Ok(region) = Region::new(compositor) {
+            region.add(
+                pad_left as i32,
+                shadow_top as i32,
+                geom.card_width as i32,
+                geom.card_height as i32,
+            );
+            card.wl_surface().set_input_region(Some(region.wl_region()));
+        }
+        let anchor = match geom.align {
+            PopupAlign::Center => Anchor::TOP,
+            PopupAlign::Right => Anchor::TOP | Anchor::RIGHT,
+        };
+        card.set_anchor(anchor);
+        card.set_size(surface_w, surface_h);
+        let top_margin = (theme.bar_height + gaps_out as i32 - shadow_top as i32).max(0);
+        card.set_margin(top_margin, 0, 0, 0);
+        (surface_w, surface_h)
+    }
+
     fn sync_popup_state(&mut self) {
         let desired = self.app.active_panel();
-        match (desired, self.popup.as_ref()) {
+        match (desired, self.popup.as_mut()) {
             (None, Some(_)) => {
                 // Destroy surfaces and release shm + Offscreen buffers immediately when closed!
                 self.popup = None;
@@ -158,9 +198,12 @@ impl<A: DaemonApp> DaemonHost<A> {
                 self.ctx.input.down = false;
                 self.needs_redraw = false;
             }
-            (Some((id, geom)), Some(cur))
-                if cur.panel_id == id && cur.geom == geom =>
-            {
+            (Some((id, geom)), Some(cur)) if cur.panel_id == id => {
+                if cur.geom != geom {
+                    cur.geom = geom;
+                    (cur.surface_width, cur.surface_height) =
+                        Self::place_card(&self.theme, &self.compositor_state, &cur.card, geom);
+                }
                 self.needs_redraw = true;
             }
             (Some((id, geom)), _) => {
@@ -194,30 +237,7 @@ impl<A: DaemonApp> DaemonHost<A> {
         backdrop.set_keyboard_interactivity(KeyboardInteractivity::None);
         backdrop.commit();
 
-        // 2. Card-sized surface (exact card + shadow bounds; right-aligned panels keep exact 8px right gap!)
-        let shadow_ext = self.theme.popup_shadow_extent() as u32;
-        let shadow_top = self.theme.popup_shadow_top().max(0) as u32;
-        let shadow_bottom = self.theme.popup_shadow_bottom().max(0) as u32;
-        let gaps_out = self.theme.gaps_out.round().max(0.0) as u32;
-
-        let (pad_left, pad_right) = match geom.align {
-            PopupAlign::Center => (shadow_ext, shadow_ext),
-            PopupAlign::Right => (shadow_ext, gaps_out),
-        };
-        let surface_w = geom.card_width + pad_left + pad_right;
-        let surface_h = geom.card_height + shadow_top + shadow_bottom;
-
         let card_surface = self.compositor_state.create_surface(&qh);
-        // 顶部阴影覆盖状态栏，鼠标事件应由下方的模块接收。
-        if let Ok(region) = Region::new(&self.compositor_state) {
-            region.add(
-                pad_left as i32,
-                shadow_top as i32,
-                geom.card_width as i32,
-                geom.card_height as i32,
-            );
-            card_surface.set_input_region(Some(region.wl_region()));
-        }
         let card = self.layer_shell.create_layer_surface(
             &qh,
             card_surface,
@@ -225,16 +245,9 @@ impl<A: DaemonApp> DaemonHost<A> {
             Some("omarchy-waybar-panel"),
             None,
         );
-        let anchor = match geom.align {
-            PopupAlign::Center => Anchor::TOP,
-            PopupAlign::Right => Anchor::TOP | Anchor::RIGHT,
-        };
-        card.set_anchor(anchor);
-        card.set_size(surface_w, surface_h);
+        let (surface_w, surface_h) =
+            Self::place_card(&self.theme, &self.compositor_state, &card, geom);
         card.set_exclusive_zone(-1);
-        let top_margin =
-            (self.theme.bar_height + gaps_out as i32 - shadow_top as i32).max(0);
-        card.set_margin(top_margin, 0, 0, 0);
         card.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
         card.commit();
 
@@ -247,6 +260,7 @@ impl<A: DaemonApp> DaemonHost<A> {
             card,
             card_pool: None,
             card_configured: false,
+            frame_pending: false,
             surface_width: surface_w,
             surface_height: surface_h,
             scale: 1.0,
@@ -341,13 +355,14 @@ impl<A: DaemonApp> DaemonHost<A> {
                 surface.set_buffer_scale(popup.scale.round().max(1.0) as i32);
                 let _ = buffer.attach_to(surface);
                 surface.damage_buffer(0, 0, snap.width as i32, snap.height as i32);
-                if output.repaint {
+                if output.repaint && !popup.frame_pending {
+                    popup.frame_pending = true;
                     surface.frame(&self.qh, surface.clone());
                 }
                 surface.commit();
             }
         }
-        self.needs_redraw = output.repaint;
+        self.needs_redraw = output.repaint && !popup.frame_pending;
     }
 
     fn accept_ipc_clients(&mut self) {
@@ -411,17 +426,14 @@ impl<A: DaemonApp> DaemonHost<A> {
         for (cid, req) in pending_cmds {
             match req {
                 IpcRequest::Watch { module } => {
-                    if !VALID_MODULES.contains(&module.as_str()) {
+                    let Some(line) = self.app.current_bar_line(&module) else {
                         self.clients.remove(&cid);
                         continue;
-                    }
-                    let current = self.app.current_bar_line(&module);
+                    };
                     if let Some(client) = self.clients.get_mut(&cid) {
                         client.watched_module = Some(module);
-                        if let Some(line) = current {
-                            if client.stream.write_all(line.as_bytes()).is_err() {
-                                self.clients.remove(&cid);
-                            }
+                        if client.stream.write_all(line.as_bytes()).is_err() {
+                            self.clients.remove(&cid);
                         }
                     }
                 }
@@ -579,12 +591,11 @@ impl<A: DaemonApp> CompositorHandler for DaemonHost<A> {
         surface: &wl_surface::WlSurface,
         _: u32,
     ) {
-        if self
-            .popup
-            .as_ref()
-            .is_some_and(|p| surface == p.card.wl_surface())
+        if let Some(popup) = self.popup.as_mut()
+            && surface == popup.card.wl_surface()
         {
-            self.render_card_if_open();
+            popup.frame_pending = false;
+            self.needs_redraw = true;
         }
     }
 

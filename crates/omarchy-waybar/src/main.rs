@@ -6,7 +6,7 @@ use std::os::unix::net::UnixStream;
 
 use calloop::channel::channel;
 use daemon::OmarchyDaemonApp;
-use waybar_backends::quota::run_image_mode;
+use waybar_backends::quota::{run_gauge_watch, run_image_mode};
 use waybar_ipc::socket_path;
 use waybar_ui::{OmarchyTheme, run_daemon};
 
@@ -34,11 +34,19 @@ fn main() {
             "codex-image" => {
                 std::process::exit(run_image_mode("codex", "\u{ec81}", "OpenAI · Codex"));
             }
+            "watch-gauge" => {
+                let Some(module) = args.get(2) else {
+                    std::process::exit(2);
+                };
+                std::process::exit(run_gauge_watch(module));
+            }
             "watch" => {
                 if args.len() < 3 {
                     eprintln!(
                         "Usage: omarchy-waybar watch <{}>",
-                        waybar_ipc::VALID_MODULES.join("|")
+                        [waybar_ipc::VALID_MODULES, waybar_ipc::BAR_BUTTONS]
+                            .concat()
+                            .join("|")
                     );
                     std::process::exit(2);
                 }

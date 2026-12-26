@@ -11,11 +11,13 @@
   ],
   "center-anchor": "group/datetime",
   "modules-center": [
-    "image#antigravity-gemini",
-    "image#codex",
+    "custom/antigravity-gemini",
+    "custom/codex",
     "group/datetime",
     "custom/weather",
-    "custom/weather-temperature"
+    "custom/weather-temperature",
+    "custom/media",
+    "mpris"
   ],
   "modules-right": [
     "tray",
@@ -30,11 +32,15 @@
     "custom/power"
   ],
   "custom/omarchy": {
+    "exec": "$HOME/.local/bin/omarchy-waybar watch launcher",
+    "return-type": "json",
     "format": "<span font='omarchy'></span>",
-    "on-click": "$HOME/.local/bin/niri-launcher",
-    "on-click-right": "$HOME/.local/bin/niri-terminal",
-    "tooltip-format": "Applications\n\nSuper + Space",
+    "on-click-release": "$HOME/.local/bin/omarchy-waybar cmd release launcher",
+    "on-click": "$HOME/.local/bin/omarchy-waybar cmd press launcher; $HOME/.local/bin/niri-launcher",
+    "on-click-right-release": "$HOME/.local/bin/omarchy-waybar cmd release launcher",
+    "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd press launcher; $HOME/.local/bin/niri-terminal",
     "tooltip": false,
+    "cursor": false,
     "optical-align": true
   },
   "group/datetime": {
@@ -46,6 +52,7 @@
     "return-type": "json",
     "format": "{}",
     "tooltip": false,
+    "cursor": false,
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle date",
     "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd date-cycle-format",
     "optical-align": true
@@ -55,6 +62,7 @@
     "return-type": "json",
     "format": "{}",
     "tooltip": false,
+    "cursor": false,
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle clock",
     "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd clock-cycle-format",
     "on-click-middle": "$HOME/.local/bin/omarchy-waybar cmd clock-timezone",
@@ -65,6 +73,7 @@
     "return-type": "json",
     "format": "{}",
     "tooltip": false,
+    "cursor": false,
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle network",
     "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd network-toggle-wifi",
     "align": 0.5,
@@ -76,17 +85,42 @@
     "format": "{}",
     "hide-empty-text": true,
     "tooltip": false,
+    "cursor": false,
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle bluetooth",
     "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd bluetooth-toggle-power",
     "on-click-middle": "$HOME/.local/bin/omarchy-waybar cmd bluetooth-settings",
     "align": 0.5,
     "optical-align": true
   },
+  "custom/media": {
+    "exec": "$HOME/.local/bin/omarchy-waybar watch media",
+    "return-type": "json",
+    "format": "{}",
+    "hide-empty-text": true,
+    "tooltip": false,
+    "cursor": false,
+    "escape": true,
+    "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle media",
+    "on-click-middle": "$HOME/.local/bin/omarchy-waybar cmd media-previous",
+    "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd media-next",
+    "optical-align": true,
+    "optical-center": "bounds"
+  },
+  "mpris": {
+    "format": "",
+    "format-stopped": "",
+    "title-width": 160,
+    "spectrum-width": 0,
+    "tooltip": false,
+    "cursor": false,
+    "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle media"
+  },
   "custom/audio": {
     "exec": "$HOME/.local/bin/omarchy-waybar watch audio",
     "return-type": "json",
     "format": "{}",
     "tooltip": false,
+    "cursor": false,
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle audio",
     "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd audio-mute-all",
     "on-scroll-up": "$HOME/.local/bin/omarchy-waybar cmd audio-volume-step 0.05",
@@ -98,11 +132,11 @@
     "icon-size": 14,
     "spacing": 8,
     "tooltip": false,
+    "cursor": false,
     "show-passive-items": true,
     "icons": {
       "flameshot": "resource:///org/lexiaoyao/waybar/icons/camera.svg",
       "Motrix_status_icon_*": "resource:///org/lexiaoyao/waybar/icons/download.svg",
-      "Cachy-Update": "resource:///org/lexiaoyao/waybar/icons/shop.svg",
       "Antigravity_status_icon_*": "resource:///org/lexiaoyao/waybar/icons/antigravity-curve.svg",
       "verba": "resource:///org/lexiaoyao/waybar/icons/microphone.svg",
       "Fcitx": "resource:///org/lexiaoyao/waybar/icons/keyboard.svg"
@@ -127,6 +161,7 @@
       "focused": "󱓻"
     },
     "tooltip": false,
+    "cursor": false,
     "optical-align": true,
     "spacing": 8
   },
@@ -135,11 +170,15 @@
   "margin-left": 0,
   "margin-right": 0,
   "custom/power": {
+    "exec": "$HOME/.local/bin/omarchy-waybar watch power",
+    "return-type": "json",
     "format": "",
-    "tooltip-format": "Power menu: Shutdown / Restart / Log out",
-    "on-click": "$HOME/.local/bin/niri-session-menu",
-    "on-click-right": "$HOME/.local/bin/niri-session-menu",
+    "on-click-release": "$HOME/.local/bin/omarchy-waybar cmd release power",
+    "on-click": "$HOME/.local/bin/omarchy-waybar cmd press power; $HOME/.local/bin/niri-session-menu",
+    "on-click-right-release": "$HOME/.local/bin/omarchy-waybar cmd release power",
+    "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd press power; $HOME/.local/bin/niri-session-menu",
     "tooltip": false,
+    "cursor": false,
     "align": 0.5,
     "optical-align": true
   },
@@ -181,6 +220,7 @@
     "return-type": "json",
     "format": "{}",
     "tooltip": false,
+    "cursor": false,
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle weather",
     "on-click-middle": "$HOME/.local/bin/omarchy-waybar cmd weather-refresh",
     "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd weather-status",
@@ -192,6 +232,7 @@
     "return-type": "json",
     "format": "{alt}",
     "tooltip": false,
+    "cursor": false,
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd toggle weather",
     "on-click-middle": "$HOME/.local/bin/omarchy-waybar cmd weather-refresh",
     "on-click-right": "$HOME/.local/bin/omarchy-waybar cmd weather-status",
@@ -199,19 +240,27 @@
     "optical-align": true,
     "optical-center": "bounds"
   },
-  "image#codex": {
-    "exec": "$HOME/.local/bin/omarchy-waybar codex-image",
-    "size": 24,
-    "interval": 60,
+  "custom/codex": {
+    "exec": "$HOME/.local/bin/omarchy-waybar watch-gauge codex",
+    "return-type": "json",
+    "format": "{}",
+    "icon": true,
+    "icon-size": 24,
+    "icon-spacing": 0,
     "tooltip": false,
+    "cursor": false,
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd quota-toggle codex",
     "on-click-middle": "$HOME/.local/bin/omarchy-waybar cmd codex-refresh"
   },
-  "image#antigravity-gemini": {
-    "exec": "$HOME/.local/bin/omarchy-waybar antigravity-image gemini",
-    "size": 24,
-    "interval": 2,
+  "custom/antigravity-gemini": {
+    "exec": "$HOME/.local/bin/omarchy-waybar watch-gauge antigravity-gemini",
+    "return-type": "json",
+    "format": "{}",
+    "icon": true,
+    "icon-size": 24,
+    "icon-spacing": 0,
     "tooltip": false,
+    "cursor": false,
     "on-click": "$HOME/.local/bin/omarchy-waybar cmd quota-toggle antigravity-gemini",
     "on-click-middle": "$HOME/.local/bin/omarchy-waybar cmd antigravity-refresh"
   }
