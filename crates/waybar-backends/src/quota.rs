@@ -183,9 +183,17 @@ fn has_class(quota: &Value, name: &str) -> bool {
         .is_some_and(|classes| classes.iter().any(|class| class == name))
 }
 
-fn render_gauge(module: &str, glyph: &str, quota: &Value) -> String {
+fn gauge_percent(remaining: f64) -> String {
+    if !remaining.is_finite() || remaining < 0.0 {
+        return "--%".to_owned();
+    }
+    let percent = (remaining.min(100.0) * 10.0).round() / 10.0;
+    format!("{percent}%")
+}
+
+fn render_gauge(remaining: f64, glyph: &str, quota: &Value) -> String {
     gauge_svg(
-        gauge_remaining(module, quota),
+        remaining,
         has_class(quota, "stale"),
         glyph,
         has_class(quota, "active"),
@@ -211,23 +219,29 @@ pub fn run_gauge_watch(module: &str) -> i32 {
         "antigravity-gemini" | "antigravity-claude" => "\u{f1a0}",
         _ => return 2,
     };
-    let mut previous = String::new();
+    let mut previous = (String::new(), String::new());
     let mut slot = 0;
     waybar_ipc::run_watch_with(module, |line| {
         let quota = serde_json::from_str(line).ok()?;
-        let svg = render_gauge(module, glyph, &quota);
-        if svg == previous {
+        let remaining = gauge_remaining(module, &quota);
+        let svg = render_gauge(remaining, glyph, &quota);
+        let percent = gauge_percent(remaining);
+        if svg == previous.0 && percent == previous.1 {
             return None;
         }
         // Waybar skips embedded images when the label, including its path, is unchanged.
         let name = format!("{module}-gauge-{slot}");
         let text = match write_gauge(&name, &svg) {
             Ok(path) => {
-                previous = svg;
+                let text = format!("\\0icon\\1f{}\\n\u{2009}{percent}", path.display());
+                previous = (svg, percent);
                 slot ^= 1;
-                format!(r"\0icon\1f{}\n", path.display())
+                text
             }
-            Err(_) => glyph.to_owned(),
+            Err(_) => {
+                previous = Default::default();
+                format!("{glyph}\u{2009}{percent}")
+            }
         };
         Some(json!({"text": text, "class": quota["class"]}).to_string())
     })
@@ -251,7 +265,7 @@ pub fn run_image_mode(module: &str, glyph: &str, title: &str) -> i32 {
         }
     }
 
-    let svg = render_gauge(module, glyph, &quota);
+    let svg = render_gauge(gauge_remaining(module, &quota), glyph, &quota);
     let Ok(path) = write_gauge(&format!("{module}-gauge"), &svg) else {
         return 1;
     };
@@ -773,14 +787,16 @@ mod tests {
 
     #[test]
     fn codex_gauge_uses_weekly_only_when_five_hour_is_missing() {
-        for (five_hour, weekly, expected) in [
-            (-1.0, 65.0, 65.0),
-            (0.0, 65.0, 0.0),
-            (25.0, 65.0, 25.0),
-            (-1.0, -1.0, -1.0),
+        for (five_hour, weekly, expected, label) in [
+            (-1.0, 65.0, 65.0, "65%"),
+            (0.0, 65.0, 0.0, "0%"),
+            (25.0, 65.0, 25.0, "25%"),
+            (100.0, 65.0, 100.0, "100%"),
+            (-1.0, -1.0, -1.0, "--%"),
         ] {
             let quota = json!({"fiveHourRemaining": five_hour, "weeklyRemaining": weekly});
             assert_eq!(gauge_remaining("codex", &quota), expected);
+            assert_eq!(gauge_percent(gauge_remaining("codex", &quota)), label);
             assert_eq!(gauge_remaining("antigravity-gemini", &quota), five_hour);
         }
     }
@@ -799,6 +815,8 @@ mod tests {
         });
         let q = parse_codex_quota(&sample);
         assert!(q.available);
+        let line = serde_json::from_str(&q.to_bar_line(false)).unwrap();
+        assert_eq!(gauge_percent(gauge_remaining("codex", &line)), "77.5%");
         assert!((q.five_hour_remaining - 77.5).abs() < 1e-6);
         assert!((q.weekly_remaining - 60.0).abs() < 1e-6);
         assert_eq!(q.windows.len(), 2);
@@ -831,6 +849,8 @@ mod tests {
         let map = parse_antigravity_report(&sample).unwrap();
         let g = &map["gemini"];
         assert!(g.available);
+        let line = serde_json::from_str(&g.to_bar_line(true)).unwrap();
+        assert_eq!(gauge_percent(gauge_remaining("antigravity-gemini", &line)), "85%");
         assert!((g.five_hour_remaining - 85.0).abs() < 1e-6);
         assert!((g.weekly_remaining - 60.0).abs() < 1e-6);
         assert_eq!(g.windows.len(), 2);
